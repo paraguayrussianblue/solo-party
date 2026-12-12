@@ -586,11 +586,6 @@ function viewDraw() {
     </section>
 
     <section class="card">
-      <div class="card-title">추첨 방법</div>
-      <p class="hint">뽑힌 추첨권 1장만 빠지고, 남은 추첨권으로 또 당첨될 수 있어요.${L.started ? '' : '<br>첫 추첨을 하는 순간 빙고가 마감되고, 그때의 빙고 개수로 추첨권이 확정돼요.'}</p>
-    </section>
-
-    <section class="card">
       <div class="card-title">추첨권 현황 <span class="sub">${L.started ? `확정 ${totalTickets}장 · 남은 ${remainTickets}장` : `현재 ${totalTickets}장 (미확정)`}</span></div>
       <div class="table-wrap"><table class="grid">
         <thead><tr><th>이름</th><th>추첨권</th><th>남은</th><th>다음 확률</th></tr></thead>
