@@ -343,7 +343,7 @@ function viewBingo(s) {
     <section class="card board-card">
       <div class="board">${cells}</div>
       <div class="board-legend">
-        <span><i class="sw lv-hi"></i>상 1칸</span><span><i class="sw lv-mid"></i>중 4칸</span><span><i class="sw lv-lo"></i>하 4칸</span>
+        <span><i class="sw lv-lo"></i>하 4칸</span><span><i class="sw lv-mid"></i>중 4칸</span><span><i class="sw lv-hi"></i>상 1칸</span>
       </div>
     </section>
     <div class="cta">

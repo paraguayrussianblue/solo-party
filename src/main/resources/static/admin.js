@@ -369,7 +369,7 @@ function viewMissions() {
     ${editorBar('missions')}
     <section class="card">
       <div class="card-title">미션 목록</div>
-      <p class="hint">빙고판은 <b>상 1칸 · 중 4칸 · 하 4칸</b>이에요. 같은 미션은 한 사람이 한 번만 인증받을 수 있어서, 난이도별 미션 수가 칸 수보다 많아야 빙고판을 다 채울 수 있어요.</p>
+      <p class="hint">빙고판은 <b>하 4칸 · 중 4칸 · 상 1칸</b>이에요. 같은 미션은 한 사람이 한 번만 인증받을 수 있어서, 난이도별 미션 수가 칸 수보다 많아야 빙고판을 다 채울 수 있어요.</p>
       <div class="team-summary">${LEVELS.map(
         (lv) => `<span class="lv-badge lv-${LV_CLASS[lv]}">${lv}</span> ${counts[lv]}개${counts[lv] < BOARD_NEED[lv] ? ` <span class="tag warn">최소 ${BOARD_NEED[lv]}개 필요</span>` : ''}`,
       ).join(' &nbsp; ')}</div>

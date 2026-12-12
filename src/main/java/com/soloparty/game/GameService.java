@@ -398,7 +398,7 @@ public class GameService {
                 Inputs.MissionInput raw = list.get(i);
                 String level = raw == null ? null : raw.level();
                 String text = raw == null || raw.text() == null ? "" : raw.text().trim();
-                if (!GameRules.LEVELS.contains(level)) throw ApiException.badRequest((i + 1) + "번째 미션: 난이도를 상/중/하 중에서 골라 주세요.");
+                if (!GameRules.LEVELS.contains(level)) throw ApiException.badRequest((i + 1) + "번째 미션: 난이도를 하/중/상 중에서 골라 주세요.");
                 if (text.isEmpty()) throw ApiException.badRequest((i + 1) + "번째 미션: 내용이 비어 있어요.");
                 if (text.length() > 200) throw ApiException.badRequest((i + 1) + "번째 미션: 내용이 너무 길어요.");
 

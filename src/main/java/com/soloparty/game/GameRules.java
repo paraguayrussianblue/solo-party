@@ -18,7 +18,7 @@ public final class GameRules {
     private GameRules() {
     }
 
-    public static final List<String> LEVELS = List.of("상", "중", "하");
+    public static final List<String> LEVELS = List.of("하", "중", "상");
 
     /**
      * 3x3 빙고판의 칸별 난이도 (왼쪽 위부터).
