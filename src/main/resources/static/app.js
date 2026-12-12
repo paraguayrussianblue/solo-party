@@ -101,7 +101,7 @@ async function renderLogin(message = '') {
       <p class="lead center">${pending ? '로그인하면 QR 인증이 바로 이어서 진행돼요' : '이름과 휴대폰 뒷번호로 입장해 주세요'}</p>
       <form class="login-form" novalidate>
         <label class="field"><span>이름</span>
-          <input name="name" autocomplete="off" placeholder="홍길동" required>
+          <input name="name" autocomplete="off" placeholder="김솔로" required>
         </label>
         <label class="field"><span>휴대폰 뒷번호 4자리</span>
           <input name="phone4" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" autocomplete="off" required>
