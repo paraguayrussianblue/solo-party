@@ -4,6 +4,7 @@ import { startScanner, extractToken, cameraErrorMessage } from './scanner.js';
 const TOKEN_KEY = 'sp_token';
 const TAB_KEY = 'sp_tab';
 const PENDING_KEY = 'sp_pending_verify';
+const FOLD_KEY = 'sp_mission_fold';
 const POLL_MS = 4000;
 const TABS = [
   ['seat', icon.seat, '자리'],
@@ -22,6 +23,14 @@ let state = null;
 let stateKey = '';
 let tab = TABS.some(([k]) => k === localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : 'seat';
 let pollTimer = null;
+// 미션 목록 접기/펴기 상태. 키: 난이도(예: '하') 또는 'done:하'(완료한 미션). 값이 없으면 기본값을 쓴다.
+const fold = (() => {
+  try {
+    return JSON.parse(sessionStorage.getItem(FOLD_KEY)) || {};
+  } catch {
+    return {};
+  }
+})();
 
 // 휴대폰 기본 카메라로 인증 QR을 찍으면 /v/<token> 으로 들어온다 → 로그인 후 자동 인증
 const deepLink = location.pathname.match(/^\/v\/([A-Za-z0-9_-]{6,64})\/?$/);
@@ -356,10 +365,23 @@ function viewBingo(s) {
     const ms = s.missions.filter((m) => m.level === lv);
     if (!ms.length) return '';
     const full = b.available[lv] <= 0;
-    return `<section class="card">
-      <div class="card-head"><h2><span class="lv-tag lv-${LV_CLASS[lv]}">${lv}</span>난이도 미션</h2>
-        <span class="card-meta">${full ? '남은 칸 없음' : `지울 수 있는 칸 ${b.available[lv]}개`}</span></div>
-      <ul class="rows">${ms.map((m) => missionRow(m, b.locked || full)).join('')}</ul>
+    // 기본: 더 지울 칸이 남은 난이도만 펼침. 사용자가 접거나 펴면 그 상태를 유지한다.
+    const open = fold[lv] ?? (!b.locked && !full);
+    const todo = ms.filter((m) => !m.done);
+    const done = ms.filter((m) => m.done);
+    const doneOpen = fold[`done:${lv}`] ?? false;
+    const body = open
+      ? `<ul class="rows">${todo.map((m) => missionRow(m, b.locked || full)).join('')}</ul>
+        ${done.length ? `<button class="fold-done" data-action="fold" data-fold="done:${lv}" aria-expanded="${doneOpen}">
+          완료한 미션 ${done.length}개 <span class="fold-chev ${doneOpen ? 'open' : ''}">${icon.chevron}</span></button>
+          ${doneOpen ? `<ul class="rows done-rows">${done.map((m) => missionRow(m, true)).join('')}</ul>` : ''}` : ''}`
+      : '';
+    return `<section class="card fold-card ${open ? 'open' : ''}">
+      <button class="card-head fold-head" data-action="fold" data-fold="${lv}" aria-expanded="${open}">
+        <h2><span class="lv-tag lv-${LV_CLASS[lv]}">${lv}</span>난이도 미션 <small class="fold-count">${done.length}/${ms.length}</small></h2>
+        <span class="card-meta">${full ? '남은 칸 없음' : `지울 수 있는 칸 ${b.available[lv]}개`}<span class="fold-chev ${open ? 'open' : ''}">${icon.chevron}</span></span>
+      </button>
+      ${body}
     </section>`;
   }).join('');
 
@@ -388,8 +410,7 @@ function viewBingo(s) {
 function togetherGuide(missions) {
   const solo = missions.filter((m) => !m.together).length;
   return `<div class="notice together-notice"><span class="together-emoji" aria-hidden="true">🤝</span><span>
-    <b>함께 인증</b> · 둘이 같이 하는 미션이라, 인증하면 <b>상대도 같은 칸을 받아요.</b>
-    ${solo ? '<br><b>🙋 혼자 인증</b> 표시가 있는 미션만 나만 받아요.' : ''}</span></div>`;
+    인증하면 <b>상대도 같은 칸을 받아요.</b>${solo ? ' <b>🙋 혼자 인증</b> 미션만 나만 받아요.' : ''}</span></div>`;
 }
 
 function missionRow(m, disabled) {
@@ -476,6 +497,11 @@ async function onClick(e) {
     openScanner();
   } else if (action === 'request') {
     requestVerify(el.dataset.mission);
+  } else if (action === 'fold') {
+    const key = el.dataset.fold;
+    fold[key] = el.getAttribute('aria-expanded') !== 'true';
+    sessionStorage.setItem(FOLD_KEY, JSON.stringify(fold));
+    renderView();
   } else if (action === 'cell') {
     pickCell(Number(el.dataset.cell));
   }

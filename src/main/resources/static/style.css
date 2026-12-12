@@ -213,6 +213,15 @@ input[type='radio'] { width: auto; accent-color: var(--red); }
 .notice.together-notice b { color: var(--pine); }
 .together-emoji { font-size: 20px; line-height: 1.2; }
 .row-sub.solo { color: var(--gold-ink); }
+/* 난이도별 미션 접기/펴기 */
+.fold-head { width: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.fold-card.open .fold-head { margin-bottom: 14px; }
+.fold-count { font-size: 13px; font-weight: 600; color: var(--text-3); }
+.fold-chev { display: inline-grid; place-items: center; margin-left: 4px; transition: transform 0.2s; }
+.fold-chev .ic { width: 16px; height: 16px; }
+.fold-chev.open { transform: rotate(90deg); }
+.fold-done { display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%; margin-top: 4px; padding: 10px 0 0; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; font-size: 14px; color: var(--text-3); cursor: pointer; }
+.done-rows { margin-top: 4px; }
 .together-badge { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--pine-50); color: var(--pine); font-size: 14px; font-weight: 600; text-align: center; }
 .together-badge.solo { background: var(--gold-50); color: var(--gold-ink); }
 .together-line { display: block; margin-top: 10px; font-size: 14px; color: var(--text-3); }
