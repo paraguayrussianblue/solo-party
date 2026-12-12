@@ -76,6 +76,13 @@ class ApiFlowTest {
         assertThat(ok.status()).as(String.valueOf(ok.body())).isEqualTo(200);
     }
 
+    private String missionId(JsonNode state, String level, boolean together) {
+        for (JsonNode m : state.get("missions")) {
+            if (m.get("level").asString().equals(level) && m.get("together").asBoolean() == together) return m.get("id").asString();
+        }
+        throw new AssertionError(level + " / together=" + together + " 미션이 없어요");
+    }
+
     private List<String> missionIds(JsonNode state, String level) {
         List<String> ids = new ArrayList<>();
         for (JsonNode m : state.get("missions")) if (m.get("level").asString().equals(level)) ids.add(m.get("id").asString());
@@ -167,15 +174,27 @@ class ApiFlowTest {
         assertThat(post("/api/bingo/mark", a, Map.of("cell", 3)).status()).isEqualTo(409);
 
         // 가운데 세로줄(1-4-7: 하 상 하) 완성 → 1빙고
-        verify(a, b, lo.get(1));
+        // 혼자 인증 미션('~해주기'): 인증해 준 사람은 칸을 받지 않음
+        String loSolo = missionId(st.body(), "하", false);
+        Res sr = post("/api/verify/request", a, Map.of("missionId", loSolo));
+        Res sc = post("/api/verify/confirm", b, Map.of("token", sr.body().get("token").asString()));
+        assertThat(sc.body().get("together").asBoolean()).isFalse();
+        assertThat(sc.body().get("myCell").asBoolean()).isFalse();
+        assertThat(get("/api/verify/status/" + sr.body().get("token").asString(), a).body().get("partnerCell").asBoolean()).isFalse();
         post("/api/bingo/mark", a, Map.of("cell", 7));
-        Res hr = post("/api/verify/request", a, Map.of("missionId", hi.get(0)));
-        Res hc = post("/api/verify/confirm", b, Map.of("token", hr.body().get("token").asString()));
+
+        // 함께 인증 미션: 인증해 준 사람도 같은 칸을 받음, 요청자 화면에도 알려 줌
+        String hiTogether = missionId(st.body(), "상", true);
+        Res hr = post("/api/verify/request", a, Map.of("missionId", hiTogether));
+        String hrToken = hr.body().get("token").asString();
+        Res hc = post("/api/verify/confirm", b, Map.of("token", hrToken));
         assertThat(hc.status()).isEqualTo(200);
-        assertThat(hc.body().get("myCell").asBoolean()).isTrue(); // '상'은 인증해 준 사람도 칸을 받음
+        assertThat(hc.body().get("together").asBoolean()).isTrue();
+        assertThat(hc.body().get("myCell").asBoolean()).isTrue();
+        assertThat(get("/api/verify/status/" + hrToken, a).body().get("partnerCell").asBoolean()).isTrue();
         assertThat(get("/api/state", b).body().at("/bingo/pending/상").asInt()).isEqualTo(1);
         // 인증해 준 쪽은 이미 그 미션이 있으니 칸을 또 받지 않음 (요청자만 인증)
-        Res hr2 = post("/api/verify/request", sameSex, Map.of("missionId", hi.get(0)));
+        Res hr2 = post("/api/verify/request", sameSex, Map.of("missionId", hiTogether));
         Res hc2 = post("/api/verify/confirm", b, Map.of("token", hr2.body().get("token").asString()));
         assertThat(hc2.status()).isEqualTo(200);
         assertThat(hc2.body().get("myCell").asBoolean()).isFalse();
@@ -208,7 +227,7 @@ class ApiFlowTest {
         assertThat(call("PUT", "/api/admin/settings", admin, Map.of("currentRound", 0)).status()).isEqualTo(400); // '공개 전' 단계 없음
 
         // 마감 직전에 띄워 둔 QR (마감 뒤 스캔하면 요청자에게도 사유가 전달돼야 함)
-        String tokenLate = post("/api/verify/request", a, Map.of("missionId", lo.get(2))).body().get("token").asString();
+        String tokenLate = post("/api/verify/request", a, Map.of("missionId", lo.get(4))).body().get("token").asString();
 
         // 추첨: 빙고 0개여도 모두 1장씩 있으므로 3등부터 6번 모두 뽑히고, 그다음은 추첨 완료
         Res d1 = post("/api/admin/lottery/draw", admin, null);

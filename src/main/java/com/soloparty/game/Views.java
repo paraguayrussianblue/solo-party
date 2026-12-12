@@ -51,7 +51,7 @@ public final class Views {
                             Map<String, Integer> pending, Map<String, Integer> available, boolean locked) {
     }
 
-    public record MissionView(String id, String level, String text, boolean done, String verifierName) {
+    public record MissionView(String id, String level, String text, boolean together, boolean done, String verifierName) {
     }
 
     public record LotteryView(boolean started, boolean done, List<Integer> prizes,
@@ -67,11 +67,12 @@ public final class Views {
     }
 
     /** status: pending · done · failed · expired · invalid. failed 일 때 code/message 에 사유가 들어간다 */
-    public record VerifyStatus(String status, String verifierName, String code, String message) {
+    /** partnerCell: done 일 때, 인증해 준 상대도 함께 칸을 받았는지 */
+    public record VerifyStatus(String status, String verifierName, String code, String message, boolean partnerCell) {
     }
 
-    /** myCell: '상' 미션이라 인증해 준 나도 칸을 하나 받았는지 */
-    public record VerifyConfirm(String requesterName, String missionText, String level, boolean myCell) {
+    /** together: 함께 인증 미션인지, myCell: 그래서 인증해 준 나도 칸을 하나 받았는지 */
+    public record VerifyConfirm(String requesterName, String missionText, String level, boolean together, boolean myCell) {
     }
 
     public record MarkResult(int bingo, int newLines) {
@@ -91,7 +92,7 @@ public final class Views {
     public record ParticipantRow(String id, String name, String gender, String phone4, Integer team) {
     }
 
-    public record MissionRow(String id, String level, String text) {
+    public record MissionRow(String id, String level, String text, boolean together) {
     }
 
     public record RoundRow(String label, String time, List<TableRow> tables) {

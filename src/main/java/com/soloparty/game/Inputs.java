@@ -32,7 +32,8 @@ public final class Inputs {
     public record MissionList(List<MissionInput> missions) {
     }
 
-    public record MissionInput(String id, String level, String text) {
+    /** together 를 빼고 보내면 함께 인증(true) */
+    public record MissionInput(String id, String level, String text, Boolean together) {
     }
 
     public record RoundList(Integer teamCount, List<RoundInput> rounds) {

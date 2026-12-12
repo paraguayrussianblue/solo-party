@@ -113,7 +113,9 @@ public class DataSeeder implements SmartInitializingSingleton {
 
         List<Mission> missions = new ArrayList<>();
         for (int i = 0; i < MISSIONS.length; i++) {
-            missions.add(new Mission(String.format("m%02d", i + 1), i, MISSIONS[i][0], MISSIONS[i][1]));
+            // "~해주기"처럼 한쪽만 하는 미션은 혼자 인증, 나머지는 함께 인증
+            boolean together = !MISSIONS[i][1].contains("주기") && !MISSIONS[i][1].contains("칭찬");
+            missions.add(new Mission(String.format("m%02d", i + 1), i, MISSIONS[i][0], MISSIONS[i][1], together));
         }
         missionRepo.saveAll(missions);
 

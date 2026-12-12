@@ -394,6 +394,7 @@ function viewMissions() {
         <td><select data-list="missions" data-i="${i}" data-f="level">
           ${LEVELS.map((lv) => `<option value="${lv}" ${m.level === lv ? 'selected' : ''}>${lv}</option>`).join('')}</select></td>
         <td class="wide"><input data-list="missions" data-i="${i}" data-f="text" value="${esc(m.text)}" maxlength="200" placeholder="미션 내용"></td>
+        <td class="center"><input type="checkbox" data-list="missions" data-i="${i}" data-f="together" ${m.together !== false ? 'checked' : ''} aria-label="함께 인증"></td>
         <td><button class="btn sm secondary" data-action="row-del" data-list="missions" data-i="${i}">삭제</button></td>
       </tr>`,
     )
@@ -407,16 +408,17 @@ function viewMissions() {
       <div class="team-summary">${LEVELS.map(
         (lv) => `<span class="lv-badge lv-${LV_CLASS[lv]}">${lv}</span> ${counts[lv]}개${counts[lv] < BOARD_NEED[lv] ? ` <span class="tag warn">최소 ${BOARD_NEED[lv]}개 필요</span>` : ''}`,
       ).join(' &nbsp; ')}</div>
+      <p class="hint"><b>함께 인증</b>에 체크한 미션은 인증해 준 상대도 같은 칸을 받아요. 한쪽만 하는 미션(예: 상대방의 이상형에 부합하기)은 체크를 풀어 두세요.</p>
       <div class="table-wrap"><table class="grid">
-        <thead><tr><th>#</th><th>난이도</th><th>미션</th><th></th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="4" class="muted center">미션이 없어요</td></tr>'}</tbody>
+        <thead><tr><th>#</th><th>난이도</th><th>미션</th><th>함께 인증</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="5" class="muted center">미션이 없어요</td></tr>'}</tbody>
       </table></div>
       <button class="btn secondary" data-action="row-add" data-list="missions">+ 미션 추가</button>
     </section>
     <section class="card">
       <details>
         <summary>한 번에 붙여넣기</summary>
-        <p class="hint">한 줄에 하나씩 <code>난이도, 미션 내용</code> (예: <code>중, 상대방과 셀카 찍기</code>)</p>
+        <p class="hint">한 줄에 하나씩 <code>난이도, 미션 내용</code> (예: <code>중, 상대방과 셀카 찍기</code>). 혼자 인증 미션은 끝에 <code>, 혼자</code>를 붙여 주세요.</p>
         <textarea id="bulk-missions" rows="8" placeholder="하, 상대방과 하이파이브 하기&#10;중, 상대방과 셀카 찍기&#10;상, 상대방에게 노래 한 소절 불러주기"></textarea>
         <div class="row left">
           <button class="btn secondary" data-action="bulk" data-list="missions" data-mode="replace">표 전체를 이 내용으로 바꾸기</button>
@@ -431,13 +433,13 @@ function parseMissions(text) {
   const errors = [];
   text.split(/\r?\n/).forEach((line, idx) => {
     if (!line.trim()) return;
-    const m = line.match(/^\s*([상중하])\s*[,\t]\s*(.+?)\s*$/);
+    const m = line.match(/^\s*([상중하])\s*[,\t]\s*(.+?)(?:\s*[,\t]\s*(혼자|함께))?\s*$/);
     if (!m) {
       if (idx === 0 && /난이도/.test(line)) return;
       errors.push(`${idx + 1}번째 줄: ${line}`);
       return;
     }
-    rows.push({ id: null, level: m[1], text: m[2] });
+    rows.push({ id: null, level: m[1], text: m[2], together: m[3] !== '혼자' });
   });
   return { rows, errors };
 }
@@ -684,7 +686,7 @@ function onInput(e) {
     else round.tables[Number(el.dataset.t)][f] = Number(el.value);
   } else {
     const row = d[Number(el.dataset.i)];
-    row[f] = f === 'team' ? (el.value ? Number(el.value) : null) : el.value;
+    row[f] = el.type === 'checkbox' ? el.checked : f === 'team' ? (el.value ? Number(el.value) : null) : el.value;
   }
   if (el.tagName === 'SELECT') renderView();
   else {
@@ -762,7 +764,7 @@ async function onClick(e) {
         }
         break;
       case 'row-add':
-        ensureDraft(list).push(list === 'people' ? { id: null, name: '', gender: 'M', phone4: '', team: null } : { id: null, level: '하', text: '' });
+        ensureDraft(list).push(list === 'people' ? { id: null, name: '', gender: 'M', phone4: '', team: null } : { id: null, level: '하', text: '', together: true });
         renderView();
         root.querySelector(`tbody tr:last-child input`)?.focus();
         break;

@@ -380,7 +380,16 @@ function viewBingo(s) {
       <button class="btn primary block lg" data-action="scan" ${b.locked ? 'disabled' : ''}>${icon.scan}인증해주기</button>
       <p class="caption">상대가 미션을 했다면, 상대가 띄운 QR을 스캔해 주세요</p>
     </div>
+    ${s.missions.length ? togetherGuide(s.missions) : ''}
     ${sections || '<section class="card"><p class="card-text">아직 등록된 미션이 없어요.</p></section>'}`;
+}
+
+/** 함께 인증 안내: 예외(혼자 인증)만 따로 표시하므로 규칙을 한 번 짚어 준다 */
+function togetherGuide(missions) {
+  const solo = missions.filter((m) => !m.together).length;
+  return `<div class="notice together-notice"><span class="together-emoji" aria-hidden="true">🤝</span><span>
+    <b>함께 인증</b> · 둘이 같이 하는 미션이라, 인증하면 <b>상대도 같은 칸을 받아요.</b>
+    ${solo ? '<br><b>🙋 혼자 인증</b> 표시가 있는 미션만 나만 받아요.' : ''}</span></div>`;
 }
 
 function missionRow(m, disabled) {
@@ -391,7 +400,7 @@ function missionRow(m, disabled) {
     </li>`;
   }
   return `<li class="row">
-    <div class="row-main"><p class="row-title">${esc(m.text)}</p></div>
+    <div class="row-main"><p class="row-title">${esc(m.text)}</p>${m.together ? '' : '<p class="row-sub solo">🙋 혼자 인증 · 나만 칸을 받아요</p>'}</div>
     <button class="btn tinted sm" data-action="request" data-mission="${esc(m.id)}" ${disabled ? 'disabled' : ''}>인증받기</button>
   </li>`;
 }
@@ -547,6 +556,17 @@ function failHtml(code, message, otherName, actions) {
   return resultHtml('fail', FAIL_TITLES[code] || '인증하지 못했어요', esc(message || '다시 시도해 주세요.'), actions);
 }
 
+/** 안내창의 [칸 고르러 가기] → 빙고 탭으로 이동 */
+function bindGoBoard(m) {
+  m.el.querySelector('[data-go-board]')?.addEventListener('click', () => {
+    m.close();
+    tab = 'bingo';
+    localStorage.setItem(TAB_KEY, tab);
+    renderView();
+    document.querySelector('.board')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+}
+
 /** 새 안내창을 띄운다. retry 가 있으면 [data-retry] 버튼에 연결한다. */
 function openNotice(html, retry) {
   const n = openModal(html);
@@ -583,6 +603,9 @@ async function requestVerify(missionId) {
      <div class="mission-chip"><span class="lv-tag lv-${LV_CLASS[mission.level]}">${mission.level}</span>${esc(mission.text)}</div>
      <div class="qr-box">${data.qrSvg}</div>
      <p class="sheet-text">미션을 함께한 상대에게 <b>인증해주기</b>로<br>이 QR을 스캔해 달라고 하세요</p>
+     ${mission.together
+       ? '<p class="together-badge">🤝 함께 인증 · 스캔해 준 상대도 같은 칸을 받아요</p>'
+       : '<p class="together-badge solo">🙋 혼자 인증 · 이 미션은 나만 칸을 받아요</p>'}
      <p class="timer" data-timer></p>
      <button class="btn secondary block" data-close>닫기</button>`,
     {
@@ -621,25 +644,20 @@ async function requestVerify(missionId) {
     stopTimers();
     const who = esc(r.verifierName || '상대방');
     const goBoard = '<button class="btn primary block" data-go-board>칸 고르러 가기</button>';
+    const partner = r.partnerCell ? `<span class="together-line">🤝 ${who}님도 같은 칸을 함께 받았어요</span>` : '';
     if (mission.level === TOP_LEVEL) {
       m.setContent(resultHtml('gift', '올해 최고의 선물을 받았어요!',
-        `산타도 못 한 걸 해내셨네요.<br><b>${who}</b>님과 <b class="accent">애프터 성공!</b><br>빙고판에서 ‘${mission.level}’ 칸을 골라 주세요.`,
+        `산타도 못 한 걸 해내셨네요.<br><b>${who}</b>님과 <b class="accent">애프터 성공!</b><br>빙고판에서 ‘${mission.level}’ 칸을 골라 주세요.${partner}`,
         goBoard, '🎁'));
       confetti();
     } else {
       m.setContent(
         resultHtml('ok', '인증 완료',
-          `<b>${who}</b>님이 인증해 주셨어요.<br>빙고판에서 ‘${mission.level}’ 칸 하나를 골라 주세요.`,
+          `<b>${who}</b>님이 인증해 주셨어요.<br>빙고판에서 ‘${mission.level}’ 칸 하나를 골라 주세요.${partner}`,
           goBoard),
       );
     }
-    m.el.querySelector('[data-go-board]').addEventListener('click', () => {
-      m.close();
-      tab = 'bingo';
-      localStorage.setItem(TAB_KEY, tab);
-      renderView();
-      document.querySelector('.board')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
+    bindGoBoard(m);
     refresh(true).catch(() => {});
   }
 
@@ -718,28 +736,27 @@ async function confirmToken(token, modal) {
   m.setContent('<div class="result"><div class="spinner"></div><p class="sheet-text">인증하는 중…</p></div>');
   try {
     const r = await api('POST', '/api/verify/confirm', { token });
-    const chipOnly = `<div class="mission-chip"><span class="lv-tag lv-${LV_CLASS[r.level]}">${esc(r.level)}</span>${esc(r.missionText)}</div>`;
-    const chip = `${chipOnly}<button class="btn primary block" data-close>확인</button>`;
+    const who = esc(r.requesterName);
+    const chip = `<div class="mission-chip"><span class="lv-tag lv-${LV_CLASS[r.level]}">${esc(r.level)}</span>${esc(r.missionText)}</div>`;
+    // 함께 인증이면 나도 칸을 받는다. 못 받은 경우에도 이유를 알려 줘서 헷갈리지 않게 한다.
+    const mine = r.myCell
+      ? `<span class="together-line strong">🤝 나도 ‘${esc(r.level)}’ 칸을 함께 받았어요!</span>`
+      : r.together
+        ? `<span class="together-line">이미 이 미션을 인증받았거나 남은 ‘${esc(r.level)}’ 칸이 없어서, 이번엔 ${who}님만 칸을 받아요</span>`
+        : `<span class="together-line">혼자 인증 미션이라 ${who}님만 칸을 받아요</span>`;
+    const actions = `${chip}${r.myCell
+      ? '<button class="btn primary block" data-go-board>칸 고르러 가기</button>'
+      : '<button class="btn primary block" data-close>확인</button>'}`;
     if (r.level === TOP_LEVEL) {
-      // '상'은 인증해 준 나도 칸을 받는다 (이미 받았거나 남은 칸이 없으면 myCell=false)
-      const mine = r.myCell
-        ? `<br><b class="accent">나도 빙고판에서 ‘${esc(r.level)}’ 칸을 지울 수 있어요!</b>`
-        : '';
       m.setContent(resultHtml('gift', '선물 같은 대답, 고마워요!',
-        `<b>${esc(r.requesterName)}</b>님의 크리스마스가<br>방금 특별해졌어요.${mine}`,
-        r.myCell ? `${chipOnly}<button class="btn primary block" data-go-board>칸 고르러 가기</button>` : chip, '💝'));
-      m.el.querySelector('[data-go-board]')?.addEventListener('click', () => {
-        m.close();
-        tab = 'bingo';
-        localStorage.setItem(TAB_KEY, tab);
-        renderView();
-        document.querySelector('.board')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      });
+        `<b>${who}</b>님의 크리스마스가<br>방금 특별해졌어요.${mine}`, actions, '💝'));
       confetti();
-      refresh(true).catch(() => {});
     } else {
-      m.setContent(resultHtml('ok', '인증했어요', `<b>${esc(r.requesterName)}</b>님의 미션을 인증했어요.`, chip));
+      m.setContent(resultHtml('ok', r.myCell ? '함께 인증 완료!' : '인증했어요',
+        `<b>${who}</b>님의 미션을 인증했어요.${mine}`, actions));
     }
+    bindGoBoard(m);
+    if (r.myCell) refresh(true).catch(() => {});
   } catch (err) {
     if (err.code) {
       m.setContent(failHtml(err.code, err.message, null, '<button class="btn primary block" data-close>확인</button>'));

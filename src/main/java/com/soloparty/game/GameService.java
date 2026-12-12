@@ -202,16 +202,16 @@ public class GameService {
     /** 인증받기: 상대가 스캔했는지 확인 (요청자가 1.5초마다 호출) */
     public Views.VerifyStatus verificationStatus(Participant me, String token) {
         Challenge c = challenges.get(token);
-        if (c == null || !c.participantId().equals(me.getId())) return new Views.VerifyStatus("invalid", null, null, null);
+        if (c == null || !c.participantId().equals(me.getId())) return new Views.VerifyStatus("invalid", null, null, null, false);
         if (c.status() == ChallengeStore.Status.PENDING && c.isExpired(now())) {
-            return new Views.VerifyStatus("expired", null, null, null);
+            return new Views.VerifyStatus("expired", null, null, null, false);
         }
-        if (c.status() == ChallengeStore.Status.PENDING) return new Views.VerifyStatus("pending", null, null, null);
+        if (c.status() == ChallengeStore.Status.PENDING) return new Views.VerifyStatus("pending", null, null, null, false);
         String verifierName = atomically(() -> participantRepo.findById(c.verifierId()).map(Participant::getName).orElse(null));
         if (c.status() == ChallengeStore.Status.FAILED) {
-            return new Views.VerifyStatus("failed", verifierName, c.failCode(), c.failMessage());
+            return new Views.VerifyStatus("failed", verifierName, c.failCode(), c.failMessage(), false);
         }
-        return new Views.VerifyStatus("done", verifierName, null, null);
+        return new Views.VerifyStatus("done", verifierName, null, null, c.partnerCell());
     }
 
     /**
@@ -274,10 +274,10 @@ public class GameService {
             long at = now();
             verificationRepo.save(new Verification(Tokens.id("v"), requester.getId(), mission.getId(),
                     mission.getLevel(), me.getId(), at));
-            // '상'(애프터 잡기)은 둘이 함께한 미션 → 인증해 준 사람도 같은 미션으로 칸을 하나 받는다.
-            // 이미 그 미션을 인증받았거나 남은 '상' 칸이 없으면 요청자만 받는다.
+            // 함께 인증 미션: 인증해 준 사람도 같은 미션으로 칸을 하나 받는다.
+            // 이미 그 미션을 인증받았거나 그 난이도의 남은 칸이 없으면 요청자만 받는다.
             boolean myCell = false;
-            if (GameRules.TOP_LEVEL.equals(mission.getLevel())) {
+            if (mission.isTogether()) {
                 Board mine = s.boardOf(me.getId());
                 boolean already = mine.verifications().stream().anyMatch(v -> v.getMissionId().equals(mission.getId()));
                 if (!already && mine.available().get(mission.getLevel()) > 0) {
@@ -286,8 +286,8 @@ public class GameService {
                     myCell = true;
                 }
             }
-            c.complete(me.getId());
-            return new Views.VerifyConfirm(requester.getName(), mission.getText(), mission.getLevel(), myCell);
+            c.complete(me.getId(), myCell);
+            return new Views.VerifyConfirm(requester.getName(), mission.getText(), mission.getLevel(), mission.isTogether(), myCell);
         });
     }
 
@@ -453,8 +453,9 @@ public class GameService {
                     Mission match = byKey.get(level + "|" + text);
                     if (match != null && !usedIds.contains(match.getId())) m = match;
                 }
-                if (m == null) m = new Mission(Tokens.id("m"), i, level, text);
-                else m.update(i, level, text);
+                boolean together = raw.together() == null || raw.together();
+                if (m == null) m = new Mission(Tokens.id("m"), i, level, text, together);
+                else m.update(i, level, text, together);
                 usedIds.add(m.getId());
                 out.add(m);
             }

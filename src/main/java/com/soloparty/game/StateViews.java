@@ -93,7 +93,7 @@ public final class StateViews {
                 .collect(Collectors.toMap(Verification::getMissionId, Function.identity(), (a, c) -> a));
         List<Views.MissionView> missions = s.missions().stream().map(m -> {
             Verification v = mine.get(m.getId());
-            return new Views.MissionView(m.getId(), m.getLevel(), m.getText(), v != null,
+            return new Views.MissionView(m.getId(), m.getLevel(), m.getText(), m.isTogether(), v != null,
                     v == null ? null : s.nameOf(v.getVerifierId(), "(알 수 없음)"));
         }).toList();
 
@@ -157,7 +157,7 @@ public final class StateViews {
                 s.participants().stream()
                         .map(p -> new Views.ParticipantRow(p.getId(), p.getName(), p.getGender(), p.getPhone4(), p.getTeam()))
                         .toList(),
-                s.missions().stream().map(m -> new Views.MissionRow(m.getId(), m.getLevel(), m.getText())).toList(),
+                s.missions().stream().map(m -> new Views.MissionRow(m.getId(), m.getLevel(), m.getText(), m.isTogether())).toList(),
                 s.rounds().stream().map(r -> new Views.RoundRow(r.getLabel(), r.getTime(),
                         r.getTables().stream().map(t -> new Views.TableRow(t.getMen(), t.getWomen())).toList())).toList(),
                 bingo,

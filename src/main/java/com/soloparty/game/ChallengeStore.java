@@ -23,6 +23,7 @@ public class ChallengeStore {
         private volatile String verifierId;
         private volatile String failCode;
         private volatile String failMessage;
+        private volatile boolean partnerCell;
 
         Challenge(String participantId, String missionId, long expiresAt) {
             this.participantId = participantId;
@@ -38,9 +39,12 @@ public class ChallengeStore {
         /** 요청자에게 보여 줄 실패 안내 */
         public String failMessage() { return failMessage; }
         public boolean isExpired(long now) { return now > expiresAt; }
+        /** 함께 인증으로 인증해 준 사람도 칸을 받았는지 */
+        public boolean partnerCell() { return partnerCell; }
 
-        void complete(String verifierId) {
+        void complete(String verifierId, boolean partnerCell) {
             this.verifierId = verifierId;
+            this.partnerCell = partnerCell;
             this.status = Status.DONE;
         }
 
