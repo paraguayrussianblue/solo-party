@@ -23,7 +23,8 @@ public final class Views {
 
     /* ───────────── 참가자 화면 ───────────── */
 
-    public record ParticipantState(Me me, Party party, Seating seating, BingoView bingo,
+    /** open=false 면 참가자 화면은 대기 페이지만 보여 준다 */
+    public record ParticipantState(boolean open, Me me, Party party, Seating seating, BingoView bingo,
                                    List<MissionView> missions, LotteryView lottery) {
     }
 
@@ -83,7 +84,7 @@ public final class Views {
     }
 
     public record SettingsView(String title, String date, int teamCount, int currentRound,
-                               boolean bingoLocked, String lotteryMode) {
+                               boolean bingoLocked, String lotteryMode, boolean partyOpen) {
     }
 
     public record ParticipantRow(String id, String name, String gender, String phone4, Integer team) {

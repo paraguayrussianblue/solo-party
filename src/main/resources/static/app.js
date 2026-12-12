@@ -54,11 +54,19 @@ async function boot() {
 async function refresh(force = false) {
   const next = await api('GET', '/api/state');
   const key = JSON.stringify(next);
-  if (!force && key === stateKey && document.getElementById('view')) return;
+  const screen = document.getElementById(next.open ? 'view' : 'waiting');
+  if (!force && key === stateKey && screen) return;
   state = next;
   stateKey = key;
+  // 관리자가 입장을 허용하기 전까지는 대기 화면만 보여 준다
+  if (!next.open) {
+    renderWaiting();
+    return;
+  }
+  const wasWaiting = !!document.getElementById('waiting');
   if (!document.getElementById('view')) renderShell();
   renderView();
+  if (wasWaiting) toast('파티가 시작됐어요! 즐거운 시간 보내세요', 'party');
 }
 
 function startPolling() {
@@ -145,6 +153,28 @@ async function renderLogin(message = '') {
   } catch {
     /* 무시 */
   }
+}
+
+/** 입장 허용 전 대기 화면. 폴링으로 열림을 감지하면 refresh() 가 본 화면으로 바꾼다. */
+function renderWaiting() {
+  if (!document.getElementById('waiting')) {
+    root.innerHTML = `
+      <div class="login waiting" id="waiting">
+        <div class="login-art">${treeArt}</div>
+        <p class="eyebrow center" data-date></p>
+        <h1 class="login-title" data-title></h1>
+        <p class="lead center"><b data-myname></b>님, 입장 확인됐어요!</p>
+        <section class="card waiting-card">
+          <span class="waiting-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <h2>곧 파티가 시작돼요</h2>
+          <p class="card-text">파티가 시작되면 이 화면이 자동으로 바뀌어요.<br>화면을 켜 둔 채로 잠시만 기다려 주세요.</p>
+        </section>
+        <button class="btn secondary block" data-action="logout">내 이름이 아니에요 · 다시 로그인</button>
+      </div>`;
+  }
+  root.querySelector('[data-title]').textContent = state.party.title;
+  root.querySelector('[data-date]').textContent = state.party.date;
+  root.querySelector('[data-myname]').textContent = state.me.name;
 }
 
 function renderShell() {
@@ -480,6 +510,7 @@ const FAIL_TITLES = {
   bingo_locked: '빙고가 마감되었어요',
   already_verified: '이미 인증받은 미션이에요',
   no_cell: '남은 칸이 없어요',
+  party_closed: '아직 파티 시작 전이에요',
 };
 
 function failHtml(code, message, otherName, actions) {

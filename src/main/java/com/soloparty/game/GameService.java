@@ -183,6 +183,7 @@ public class GameService {
     public Views.VerifyRequest requestVerification(Participant me, String missionId, String baseUrl) {
         String token = atomically(() -> {
             Snapshot s = load();
+            requirePartyOpen(s);
             if (s.settings().isBingoLocked()) throw ApiException.conflict("빙고가 마감되었어요.");
             Mission mission = s.mission(missionId).orElseThrow(() -> ApiException.notFound("미션을 찾을 수 없어요."));
             Board board = s.boardOf(me.getId());
@@ -217,6 +218,12 @@ public class GameService {
      * 스캔은 됐지만 인증할 수 없을 때: QR을 실패 상태로 남겨 요청자 화면에도 사유를 알리고,
      * 스캔한 사람에게는 오류로 돌려준다.
      */
+    private static void requirePartyOpen(Snapshot s) {
+        if (!s.settings().isPartyOpen()) {
+            throw new ApiException(409, "아직 파티가 시작되지 않았어요. 관리자가 입장을 열면 이용할 수 있어요.", "party_closed");
+        }
+    }
+
     private static ApiException failChallenge(Challenge c, Participant verifier, int status, String code,
                                               String messageForVerifier, String messageForRequester) {
         c.fail(verifier.getId(), code, messageForRequester);
@@ -242,6 +249,7 @@ public class GameService {
                 throw ApiException.badRequest("내 미션은 내가 인증할 수 없어요. 미션을 함께한 상대방이 스캔해야 해요.");
             }
             Snapshot s = load();
+            requirePartyOpen(s);
             if (s.settings().isBingoLocked()) {
                 throw failChallenge(c, me, 409, "bingo_locked", "빙고가 마감되었어요.", "빙고가 마감되어 더 이상 인증받을 수 없어요.");
             }
@@ -275,6 +283,7 @@ public class GameService {
         if (!GameRules.isCell(cell)) throw ApiException.badRequest("잘못된 칸이에요.");
         return atomically(() -> {
             Snapshot s = load();
+            requirePartyOpen(s);
             if (s.settings().isBingoLocked()) throw ApiException.conflict("빙고가 마감되었어요.");
             Board before = s.boardOf(me.getId());
             if (before.marked().contains(cell)) throw ApiException.conflict("이미 표시한 칸이에요.");
@@ -350,6 +359,7 @@ public class GameService {
                 s.setCurrentRound(r);
             }
             if (p.bingoLocked() != null) s.setBingoLocked(p.bingoLocked());
+            if (p.partyOpen() != null) s.setPartyOpen(p.partyOpen());
             if (p.lotteryMode() != null) {
                 if (!GameRules.MODE_PERSON.equals(p.lotteryMode()) && !GameRules.MODE_TICKET.equals(p.lotteryMode())) {
                     throw ApiException.badRequest("잘못된 추첨 방식이에요.");

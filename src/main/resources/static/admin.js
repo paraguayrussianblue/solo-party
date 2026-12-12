@@ -166,6 +166,14 @@ function viewRun() {
 
   return `
     <section class="card">
+      <div class="card-title">입장 <span class="sub">${s.partyOpen ? '파티 진행 중' : '대기 중'}</span></div>
+      <p class="hint">${s.partyOpen
+        ? '참가자들이 자리·빙고·추첨 화면을 쓰고 있어요. 닫으면 모두 대기 화면으로 돌아가요.'
+        : `로그인한 참가자(${st.loggedIn}명)는 대기 화면에서 기다리고 있어요. 열면 모두의 화면이 바로 바뀌어요.`}</p>
+      <button class="btn ${s.partyOpen ? 'secondary' : 'primary'} block lg" data-action="toggle-open">${s.partyOpen ? '입장 닫기 (대기 화면으로)' : '입장 허용 · 파티 시작'}</button>
+    </section>
+
+    <section class="card">
       <div class="card-title">현재 라운드 <span class="sub">참가자 화면에 바로 반영돼요</span></div>
       <div class="now-round">${cur ? `${esc(cur.label)}${cur.time ? ` <small>${esc(cur.time)}</small>` : ''}` : '자리 공개 전'}</div>
       <div class="btn-wrap">${roundBtns}</div>
@@ -711,6 +719,13 @@ async function onClick(e) {
         const label = S.rounds[nextRound - 1]?.label;
         if (await confirmDialog(`${label}(으)로 넘어갈까요?\n참가자 화면에 새 자리가 바로 표시돼요.`, { okText: '넘어가기' })) {
           await setSettings({ currentRound: nextRound });
+        }
+        break;
+      }
+      case 'toggle-open': {
+        const open = !S.settings.partyOpen;
+        if (await confirmDialog(open ? '입장을 허용할까요?\n대기 중인 참가자 화면이 파티 화면으로 바뀌어요.' : '입장을 닫을까요?\n참가자 화면이 모두 대기 화면으로 돌아가요.', { danger: !open, okText: open ? '파티 시작' : '입장 닫기' })) {
+          await setSettings({ partyOpen: open });
         }
         break;
       }

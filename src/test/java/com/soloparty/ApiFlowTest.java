@@ -112,6 +112,17 @@ class ApiFlowTest {
         List<String> lo = missionIds(st.body(), "하");
         List<String> hi = missionIds(st.body(), "상");
 
+        // 입장 허용 전: 대기 화면 (open=false), 인증·칸 지우기 불가
+        assertThat(st.body().get("open").asBoolean()).isFalse();
+        Res closed = post("/api/verify/request", a, Map.of("missionId", lo.get(0)));
+        assertThat(closed.status()).isEqualTo(409);
+        assertThat(closed.body().get("code").asString()).isEqualTo("party_closed");
+        assertThat(post("/api/bingo/mark", a, Map.of("cell", 0)).status()).isEqualTo(409);
+        String opener = admin();
+        assertThat(get("/api/admin/state", opener).body().at("/settings/partyOpen").asBoolean()).isFalse();
+        assertThat(call("PUT", "/api/admin/settings", opener, Map.of("partyOpen", true)).status()).isEqualTo(200);
+        assertThat(get("/api/state", a).body().get("open").asBoolean()).isTrue();
+
         // 인증 QR 요청 → 대기 중
         Res r1 = post("/api/verify/request", a, Map.of("missionId", lo.get(0)));
         assertThat(r1.status()).isEqualTo(200);

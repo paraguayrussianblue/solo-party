@@ -108,6 +108,7 @@ public final class StateViews {
                 .toList();
 
         return new Views.ParticipantState(
+                st.isPartyOpen(),
                 new Views.Me(me.getId(), me.getName(), me.getGender()),
                 new Views.Party(st.getTitle(), st.getDate()),
                 seating,
@@ -152,7 +153,7 @@ public final class StateViews {
 
         return new Views.AdminState(
                 new Views.SettingsView(st.getTitle(), st.getDate(), st.getTeamCount(), st.getCurrentRound(),
-                        st.isBingoLocked(), st.getLotteryMode()),
+                        st.isBingoLocked(), st.getLotteryMode(), st.isPartyOpen()),
                 GameRules.BOARD, GameRules.LEVELS, GameRules.PRIZES,
                 s.participants().stream()
                         .map(p -> new Views.ParticipantRow(p.getId(), p.getName(), p.getGender(), p.getPhone4(), p.getTeam()))
