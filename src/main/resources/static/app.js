@@ -1,4 +1,4 @@
-import { createApi, esc, toast, openModal, confirmDialog, icon, treeArt, LEVELS, LV_CLASS } from './common.js';
+import { createApi, esc, toast, openModal, confirmDialog, icon, treeArt, LEVELS, LV_CLASS, overlayHost } from './common.js';
 import { startScanner, extractToken, cameraErrorMessage } from './scanner.js';
 
 const TOKEN_KEY = 'sp_token';
@@ -546,6 +546,62 @@ function resultHtml(kind, title, body, actions, emoji = '🎁') {
 const TOP_LEVEL = '상';
 const CONFETTI_COLORS = ['#d63c3c', '#1d7a54', '#dd9d2e', '#f29bb5', '#ffffff'];
 
+const HEARTS = ['💕', '💖', '❤️', '💗', '💘'];
+
+/**
+ * '상' 미션(애프터) 성공 전용 전체 화면 축하.
+ * 크리스마스 배경 + 하트가 떠오르고 색종이가 쏟아진 뒤, 문구와 버튼이 차례로 나타난다.
+ */
+function celebrate({ emoji, title, body, goBoard }) {
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hearts = reduce ? '' : Array.from({ length: 36 }, () => {
+    const style = [
+      `left:${Math.random() * 100}%`,
+      `font-size:${Math.round(18 + Math.random() * 26)}px`,
+      `animation-delay:${(Math.random() * 2.2).toFixed(2)}s`,
+      `animation-duration:${(3 + Math.random() * 2.5).toFixed(2)}s`,
+      `--sway:${Math.round(Math.random() * 80 - 40)}px`,
+    ].join(';');
+    return `<i style="${style}">${HEARTS[Math.floor(Math.random() * HEARTS.length)]}</i>`;
+  }).join('');
+  const el = document.createElement('div');
+  el.className = `celebrate ${reduce ? 'no-motion' : ''}`;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.innerHTML = `
+    <div class="celebrate-hearts" aria-hidden="true">${hearts}</div>
+    <div class="celebrate-body">
+      <div class="celebrate-emoji">${emoji}</div>
+      <p class="celebrate-kicker">애프터 성공</p>
+      <h2 class="celebrate-title">${title}</h2>
+      <p class="celebrate-text">${body}</p>
+      <div class="celebrate-actions">
+        ${goBoard
+          ? '<button class="btn block lg celebrate-btn" data-go-board>칸 고르러 가기</button>'
+          : '<button class="btn block lg celebrate-btn" data-close>확인</button>'}
+      </div>
+    </div>`;
+  overlayHost().appendChild(el);
+  document.body.classList.add('modal-open');
+  const close = () => {
+    el.classList.add('leaving');
+    setTimeout(() => {
+      el.remove();
+      if (!document.querySelector('.sheet-backdrop, .celebrate')) document.body.classList.remove('modal-open');
+    }, 250);
+  };
+  el.querySelector('[data-close]')?.addEventListener('click', close);
+  el.querySelector('[data-go-board]')?.addEventListener('click', () => {
+    close();
+    tab = 'bingo';
+    localStorage.setItem(TAB_KEY, tab);
+    renderView();
+    document.querySelector('.board')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  confetti();
+  setTimeout(confetti, 1200);
+}
+
 /** 화면 위에서 색종이를 2~3초 뿌린다. 움직임 줄이기 설정이면 생략 */
 function confetti() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -564,7 +620,7 @@ function confetti() {
     ].join(';');
     return `<i style="${style}"></i>`;
   }).join('');
-  document.body.appendChild(layer);
+  overlayHost().appendChild(layer);
   setTimeout(() => layer.remove(), 3600);
 }
 
@@ -679,10 +735,13 @@ async function requestVerify(missionId) {
     const goBoard = '<button class="btn primary block" data-go-board>칸 고르러 가기</button>';
     const partner = r.partnerCell ? `<span class="together-line">🤝 ${who}님도 같은 칸을 함께 받았어요</span>` : '';
     if (mission.level === TOP_LEVEL) {
-      m.setContent(resultHtml('gift', '올해 최고의 선물을 받았어요!',
-        `산타도 못 한 걸 해내셨네요.<br><b>${who}</b>님과 <b class="accent">애프터 성공!</b><br>빙고판에서 ‘${mission.level}’ 칸을 골라 주세요.${partner}`,
-        goBoard, '🎁'));
-      confetti();
+      m.close();
+      celebrate({
+        emoji: '🎁',
+        title: '올해 최고의 선물을<br>받았어요!',
+        body: `산타도 못 한 걸 해내셨네요.<br><b>${who}</b>님과 <b class="accent">애프터 성공!</b>${partner}`,
+        goBoard: true,
+      });
     } else {
       m.setContent(
         resultHtml('ok', '인증 완료',
@@ -781,9 +840,13 @@ async function confirmToken(token, modal) {
       ? '<button class="btn primary block" data-go-board>칸 고르러 가기</button>'
       : '<button class="btn primary block" data-close>확인</button>'}`;
     if (r.level === TOP_LEVEL) {
-      m.setContent(resultHtml('gift', '선물 같은 대답, 고마워요!',
-        `<b>${who}</b>님의 크리스마스가<br>방금 특별해졌어요.${mine}`, actions, '💝'));
-      confetti();
+      m.close();
+      celebrate({
+        emoji: '💝',
+        title: '선물 같은 대답,<br>고마워요!',
+        body: `<b>${who}</b>님의 크리스마스가<br>방금 특별해졌어요.${mine}`,
+        goBoard: r.myCell,
+      });
     } else {
       m.setContent(resultHtml('ok', r.myCell ? '함께 인증 완료!' : '인증했어요',
         `<b>${who}</b>님의 미션을 인증했어요.${mine}`, actions));
