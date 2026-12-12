@@ -169,7 +169,18 @@ class ApiFlowTest {
         // 가운데 세로줄(1-4-7: 하 상 하) 완성 → 1빙고
         verify(a, b, lo.get(1));
         post("/api/bingo/mark", a, Map.of("cell", 7));
-        verify(a, b, hi.get(0));
+        Res hr = post("/api/verify/request", a, Map.of("missionId", hi.get(0)));
+        Res hc = post("/api/verify/confirm", b, Map.of("token", hr.body().get("token").asString()));
+        assertThat(hc.status()).isEqualTo(200);
+        assertThat(hc.body().get("myCell").asBoolean()).isTrue(); // '상'은 인증해 준 사람도 칸을 받음
+        assertThat(get("/api/state", b).body().at("/bingo/pending/상").asInt()).isEqualTo(1);
+        // 인증해 준 쪽은 이미 그 미션이 있으니 칸을 또 받지 않음 (요청자만 인증)
+        Res hr2 = post("/api/verify/request", sameSex, Map.of("missionId", hi.get(0)));
+        Res hc2 = post("/api/verify/confirm", b, Map.of("token", hr2.body().get("token").asString()));
+        assertThat(hc2.status()).isEqualTo(200);
+        assertThat(hc2.body().get("myCell").asBoolean()).isFalse();
+        assertThat(get("/api/state", b).body().at("/bingo/pending/상").asInt()).isEqualTo(1);
+        assertThat(post("/api/bingo/mark", b, Map.of("cell", 4)).status()).isEqualTo(200);
         Res m = post("/api/bingo/mark", a, Map.of("cell", 4));
         assertThat(m.body().get("bingo").asInt()).isEqualTo(1);
         assertThat(m.body().get("newLines").asInt()).isEqualTo(1);

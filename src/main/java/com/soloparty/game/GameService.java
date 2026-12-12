@@ -271,10 +271,23 @@ public class GameService {
                         requester.getName() + " 님의 빙고판에 남은 '" + mission.getLevel() + "' 칸이 없어요.",
                         "내 빙고판에 남은 '" + mission.getLevel() + "' 칸이 없어요.");
             }
+            long at = now();
             verificationRepo.save(new Verification(Tokens.id("v"), requester.getId(), mission.getId(),
-                    mission.getLevel(), me.getId(), now()));
+                    mission.getLevel(), me.getId(), at));
+            // '상'(애프터 잡기)은 둘이 함께한 미션 → 인증해 준 사람도 같은 미션으로 칸을 하나 받는다.
+            // 이미 그 미션을 인증받았거나 남은 '상' 칸이 없으면 요청자만 받는다.
+            boolean myCell = false;
+            if (GameRules.TOP_LEVEL.equals(mission.getLevel())) {
+                Board mine = s.boardOf(me.getId());
+                boolean already = mine.verifications().stream().anyMatch(v -> v.getMissionId().equals(mission.getId()));
+                if (!already && mine.available().get(mission.getLevel()) > 0) {
+                    verificationRepo.save(new Verification(Tokens.id("v"), me.getId(), mission.getId(),
+                            mission.getLevel(), requester.getId(), at));
+                    myCell = true;
+                }
+            }
             c.complete(me.getId());
-            return new Views.VerifyConfirm(requester.getName(), mission.getText(), mission.getLevel());
+            return new Views.VerifyConfirm(requester.getName(), mission.getText(), mission.getLevel(), myCell);
         });
     }
 

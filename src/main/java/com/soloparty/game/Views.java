@@ -70,7 +70,8 @@ public final class Views {
     public record VerifyStatus(String status, String verifierName, String code, String message) {
     }
 
-    public record VerifyConfirm(String requesterName, String missionText, String level) {
+    /** myCell: '상' 미션이라 인증해 준 나도 칸을 하나 받았는지 */
+    public record VerifyConfirm(String requesterName, String missionText, String level, boolean myCell) {
     }
 
     public record MarkResult(int bingo, int newLines) {

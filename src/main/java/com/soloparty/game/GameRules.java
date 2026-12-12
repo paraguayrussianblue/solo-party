@@ -20,6 +20,9 @@ public final class GameRules {
 
     public static final List<String> LEVELS = List.of("하", "중", "상");
 
+    /** 최고 난이도 (애프터 잡기). 이 미션은 인증해 준 사람도 같은 칸을 하나 받는다 */
+    public static final String TOP_LEVEL = "상";
+
     /**
      * 3x3 빙고판의 칸별 난이도 (왼쪽 위부터).
      * <pre>

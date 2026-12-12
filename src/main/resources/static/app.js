@@ -492,14 +492,40 @@ async function pickCell(cell) {
   }
 }
 
-function resultHtml(kind, title, body, actions) {
-  const mark = kind === 'ok' ? icon.check : kind === 'time' ? icon.clock : kind === 'santa' ? '🎅' : icon.alert;
+function resultHtml(kind, title, body, actions, emoji = '🎁') {
+  const mark = kind === 'ok' ? icon.check : kind === 'time' ? icon.clock : kind === 'santa' ? '🎅' : kind === 'gift' ? emoji : icon.alert;
   return `<div class="result">
     <div class="result-icon ${kind}">${mark}</div>
     <h3 class="sheet-title">${title}</h3>
     <p class="sheet-text">${body}</p>
     ${actions}
   </div>`;
+}
+
+/* ── '상' 미션(애프터 잡기) 성공 축하 ── */
+const TOP_LEVEL = '상';
+const CONFETTI_COLORS = ['#d63c3c', '#1d7a54', '#dd9d2e', '#f29bb5', '#ffffff'];
+
+/** 화면 위에서 색종이를 2~3초 뿌린다. 움직임 줄이기 설정이면 생략 */
+function confetti() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const layer = document.createElement('div');
+  layer.className = 'confetti';
+  layer.setAttribute('aria-hidden', 'true');
+  layer.innerHTML = Array.from({ length: 70 }, () => {
+    const color = CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)];
+    const style = [
+      `left:${Math.random() * 100}%`,
+      `background:${color}`,
+      `animation-delay:${(Math.random() * 0.6).toFixed(2)}s`,
+      `animation-duration:${(1.8 + Math.random() * 1.2).toFixed(2)}s`,
+      `--drift:${Math.round(Math.random() * 160 - 80)}px`,
+      `--spin:${Math.round(Math.random() * 720 - 360)}deg`,
+    ].join(';');
+    return `<i style="${style}"></i>`;
+  }).join('');
+  document.body.appendChild(layer);
+  setTimeout(() => layer.remove(), 3600);
 }
 
 /* ── 인증 실패 안내 ──
@@ -595,11 +621,20 @@ async function requestVerify(missionId) {
   function done(r) {
     finished = true;
     stopTimers();
-    m.setContent(
-      resultHtml('ok', '인증 완료',
-        `<b>${esc(r.verifierName || '상대방')}</b>님이 인증해 주셨어요.<br>빙고판에서 ‘${mission.level}’ 칸 하나를 골라 주세요.`,
-        '<button class="btn primary block" data-go-board>칸 고르러 가기</button>'),
-    );
+    const who = esc(r.verifierName || '상대방');
+    const goBoard = '<button class="btn primary block" data-go-board>칸 고르러 가기</button>';
+    if (mission.level === TOP_LEVEL) {
+      m.setContent(resultHtml('gift', '올해 최고의 선물을 받았어요!',
+        `산타도 못 한 걸 해내셨네요.<br><b>${who}</b>님과 <b class="accent">애프터 성공!</b><br>빙고판에서 ‘${mission.level}’ 칸을 골라 주세요.`,
+        goBoard, '🎁'));
+      confetti();
+    } else {
+      m.setContent(
+        resultHtml('ok', '인증 완료',
+          `<b>${who}</b>님이 인증해 주셨어요.<br>빙고판에서 ‘${mission.level}’ 칸 하나를 골라 주세요.`,
+          goBoard),
+      );
+    }
     m.el.querySelector('[data-go-board]').addEventListener('click', () => {
       m.close();
       tab = 'bingo';
@@ -685,11 +720,28 @@ async function confirmToken(token, modal) {
   m.setContent('<div class="result"><div class="spinner"></div><p class="sheet-text">인증하는 중…</p></div>');
   try {
     const r = await api('POST', '/api/verify/confirm', { token });
-    m.setContent(
-      resultHtml('ok', '인증했어요', `<b>${esc(r.requesterName)}</b>님의 미션을 인증했어요.`,
-        `<div class="mission-chip"><span class="lv-tag lv-${LV_CLASS[r.level]}">${esc(r.level)}</span>${esc(r.missionText)}</div>
-         <button class="btn primary block" data-close>확인</button>`),
-    );
+    const chipOnly = `<div class="mission-chip"><span class="lv-tag lv-${LV_CLASS[r.level]}">${esc(r.level)}</span>${esc(r.missionText)}</div>`;
+    const chip = `${chipOnly}<button class="btn primary block" data-close>확인</button>`;
+    if (r.level === TOP_LEVEL) {
+      // '상'은 인증해 준 나도 칸을 받는다 (이미 받았거나 남은 칸이 없으면 myCell=false)
+      const mine = r.myCell
+        ? `<br><b class="accent">나도 빙고판에서 ‘${esc(r.level)}’ 칸을 지울 수 있어요!</b>`
+        : '';
+      m.setContent(resultHtml('gift', '선물 같은 대답, 고마워요!',
+        `<b>${esc(r.requesterName)}</b>님의 크리스마스가<br>방금 특별해졌어요.${mine}`,
+        r.myCell ? `${chipOnly}<button class="btn primary block" data-go-board>칸 고르러 가기</button>` : chip, '💝'));
+      m.el.querySelector('[data-go-board]')?.addEventListener('click', () => {
+        m.close();
+        tab = 'bingo';
+        localStorage.setItem(TAB_KEY, tab);
+        renderView();
+        document.querySelector('.board')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      confetti();
+      refresh(true).catch(() => {});
+    } else {
+      m.setContent(resultHtml('ok', '인증했어요', `<b>${esc(r.requesterName)}</b>님의 미션을 인증했어요.`, chip));
+    }
   } catch (err) {
     if (err.code) {
       m.setContent(failHtml(err.code, err.message, null, '<button class="btn primary block" data-close>확인</button>'));
