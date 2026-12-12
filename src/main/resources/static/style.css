@@ -429,7 +429,7 @@ details[open] > summary { margin-bottom: 10px; }
 .stage-title { font-size: 14px; font-weight: 600; letter-spacing: 0.08em; color: var(--gold); }
 .stage-next { font-size: 24px; font-weight: 700; }
 .stage-next small { font-size: 16px; color: rgba(255, 255, 255, 0.6); font-weight: 500; }
-.stage .hint { color: rgba(255, 255, 255, 0.65); margin: 0; }
+.stage > .hint { color: rgba(255, 255, 255, 0.65); margin: 0; }
 .roller {
   width: min(520px, 100%); min-height: 128px; padding: 12px; border-radius: 20px;
   display: grid; place-items: center; align-content: center;
@@ -440,8 +440,10 @@ details[open] > summary { margin-bottom: 10px; }
 .roller.reveal { border-color: var(--gold); animation: pop 0.4s ease-out; }
 .roller-rank { font-size: 16px; font-weight: 700; color: var(--gold); }
 .roller-name { font-size: 52px; line-height: 1.2; color: #fff; }
-.stage .btn.secondary { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.85); }
-.stage .btn.primary:disabled { opacity: 0.45; }
+.stage > .btn.secondary { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.85); }
+.stage > .btn.primary:disabled { opacity: 0.45; }
+/* 전체 화면 무대 안에 뜨는 안내창은 무대 글자색·정렬을 물려받지 않게 */
+.stage .sheet { color: var(--text); text-align: left; }
 .stage-prizes { width: min(520px, 100%); display: grid; gap: 8px; text-align: left; }
 .stage-prizes .prize { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); }
 .stage-prizes .prize-rank { width: 44px; font-weight: 700; flex: none; }

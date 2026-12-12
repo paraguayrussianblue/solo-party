@@ -142,8 +142,34 @@ function renderView() {
   renderNav();
   const view = document.getElementById('view');
   const render = { run: viewRun, people: viewPeople, seats: viewSeats, missions: viewMissions, bingo: viewBingo, draw: viewDraw }[tab];
-  view.innerHTML = render();
+  const html = render();
+  const fs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fs && fs.id === 'stage' && view.contains(fs)) patchFullscreenStage(view, fs, html);
+  else view.innerHTML = html;
   if (tab === 'run') fillEntryQr();
+}
+
+/**
+ * 추첨 무대가 전체 화면일 때: #stage 요소를 갈아 끼우면 전체 화면이 풀리므로
+ * 요소는 그대로 두고 내용만 바꾼다. 무대 안에 떠 있는 안내창·토스트는 남긴다.
+ */
+function patchFullscreenStage(view, stage, html) {
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  const fresh = tmp.querySelector('#stage');
+  const keep = (n) => n.nodeType === 1 && n.matches('.sheet-backdrop, .toasts');
+  [...stage.childNodes].filter((n) => !keep(n)).forEach((n) => n.remove());
+  stage.prepend(...fresh.childNodes);
+  const before = [];
+  const after = [];
+  let seen = false;
+  [...tmp.childNodes].forEach((n) => {
+    if (n === fresh) seen = true;
+    else (seen ? after : before).push(n);
+  });
+  [...view.childNodes].filter((n) => n !== stage).forEach((n) => n.remove());
+  stage.before(...before);
+  stage.after(...after);
 }
 
 /* ───────────────────────── 진행 ───────────────────────── */

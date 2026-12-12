@@ -73,13 +73,19 @@ export function createApi(tokenKey, onUnauthorized) {
   };
 }
 
+/** 전체 화면 중에는 그 요소 안에 붙여야 보인다 (전체 화면 바깥은 화면에 그려지지 않음) */
+export function overlayHost() {
+  return document.fullscreenElement || document.webkitFullscreenElement || document.body;
+}
+
 export function toast(message, type = '') {
+  const host = overlayHost();
   let box = document.querySelector('.toasts');
   if (!box) {
     box = document.createElement('div');
     box.className = 'toasts';
-    document.body.appendChild(box);
   }
+  if (box.parentNode !== host) host.appendChild(box);
   const t = document.createElement('div');
   t.className = `toast ${type}`;
   t.textContent = message;
@@ -96,7 +102,7 @@ export function openModal(html, { onClose, dismissible = true } = {}) {
   const backdrop = document.createElement('div');
   backdrop.className = 'sheet-backdrop';
   backdrop.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="sheet-grip"></div><div class="sheet-body">${html}</div></div>`;
-  document.body.appendChild(backdrop);
+  overlayHost().appendChild(backdrop);
   document.body.classList.add('modal-open');
   const el = backdrop.querySelector('.sheet-body');
 
