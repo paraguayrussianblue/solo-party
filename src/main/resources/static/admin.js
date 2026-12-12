@@ -408,7 +408,7 @@ function viewMissions() {
       <div class="team-summary">${LEVELS.map(
         (lv) => `<span class="lv-badge lv-${LV_CLASS[lv]}">${lv}</span> ${counts[lv]}개${counts[lv] < BOARD_NEED[lv] ? ` <span class="tag warn">최소 ${BOARD_NEED[lv]}개 필요</span>` : ''}`,
       ).join(' &nbsp; ')}</div>
-      <p class="hint"><b>함께 인증</b>에 체크한 미션은 인증해 준 상대도 같은 칸을 받아요. 한쪽만 하는 미션(예: 상대방의 이상형에 부합하기)은 체크를 풀어 두세요.</p>
+      <p class="hint"><b>함께 인증</b>에 체크한 미션은 인증해 준 상대도 칸을 받아요. 한쪽만 하는 미션(예: 상대방의 이상형에 부합하기)은 체크를 풀어 두세요.</p>
       <div class="table-wrap"><table class="grid">
         <thead><tr><th>#</th><th>난이도</th><th>미션</th><th>함께 인증</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="5" class="muted center">미션이 없어요</td></tr>'}</tbody>

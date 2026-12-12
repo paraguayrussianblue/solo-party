@@ -412,7 +412,7 @@ function viewBingo(s) {
 /** 함께 인증 안내: 예외(혼자 인증)만 따로 표시하므로 규칙을 한 번 짚어 준다 */
 function togetherGuide() {
   return `<div class="notice together-notice"><span>
-    ${modePill(true)} 상대도 같은 칸을 받아요 <span class="guide-sep">·</span> ${modePill(false)} 나만 받아요</span></div>`;
+    ${modePill(true)} 상대도 칸을 받아요 <span class="guide-sep">·</span> ${modePill(false)} 나만 받아요</span></div>`;
 }
 
 /** 미션마다 붙는 작은 표시: 함께 인증 / 혼자 인증 */
@@ -693,7 +693,7 @@ async function requestVerify(missionId) {
      <div class="qr-box">${data.qrSvg}</div>
      <p class="sheet-text">미션을 함께한 상대에게 <b>인증해주기</b>로<br>이 QR을 스캔해 달라고 하세요</p>
      ${mission.together
-       ? '<p class="together-badge">함께 인증 · 스캔해 준 상대도 같은 칸을 받아요</p>'
+       ? '<p class="together-badge">함께 인증 · 스캔해 준 상대도 칸을 받아요</p>'
        : '<p class="together-badge solo">혼자 인증 · 이 미션은 나만 칸을 받아요</p>'}
      <p class="timer" data-timer></p>
      <button class="btn secondary block" data-close>닫기</button>`,
@@ -733,7 +733,7 @@ async function requestVerify(missionId) {
     stopTimers();
     const who = esc(r.verifierName || '상대방');
     const goBoard = '<button class="btn primary block" data-go-board>칸 고르러 가기</button>';
-    const partner = r.partnerCell ? `<span class="together-line">🤝 ${who}님도 같은 칸을 함께 받았어요</span>` : '';
+    const partner = r.partnerCell ? `<span class="together-line">🤝 ${who}님도 칸을 함께 받았어요</span>` : '';
     if (mission.level === TOP_LEVEL) {
       m.close();
       celebrate({
