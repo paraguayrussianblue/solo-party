@@ -209,10 +209,13 @@ input[type='radio'] { width: auto; accent-color: var(--red); }
 .notice .ic { width: 20px; height: 20px; margin-top: 1px; }
 .notice.muted-notice { background: var(--surface); color: var(--text-2); }
 /* 함께 인증 안내 */
-.notice.together-notice { background: var(--pine-50); color: var(--text-2); font-size: 14px; line-height: 1.5; }
-.notice.together-notice b { color: var(--pine); }
-.together-emoji { font-size: 20px; line-height: 1.2; }
-.row-sub.solo { color: var(--gold-ink); }
+.notice.together-notice { background: var(--surface); color: var(--text-2); font-size: 14px; line-height: 1.5; padding: 10px 14px; }
+/* 함께/혼자 인증 표시 (미션 제목 앞 작은 꼬리표) */
+.mode-pill { display: inline-block; vertical-align: 1px; margin-right: 6px; padding: 1px 6px; border-radius: 6px; font-size: 12px; font-weight: 700; line-height: 18px; white-space: nowrap; }
+.mode-pill.together { background: var(--pine-50); color: var(--pine); }
+.mode-pill.solo { background: var(--gold-50); color: var(--gold-ink); }
+.row.done .mode-pill { opacity: 0.6; }
+.guide-sep { margin: 0 4px; color: var(--text-3); }
 /* 난이도별 미션 접기/펴기 */
 .fold-head { width: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .fold-card.open .fold-head { margin-bottom: 14px; }

@@ -405,26 +405,30 @@ function viewBingo(s) {
       <button class="btn primary block lg" data-action="scan" ${b.locked ? 'disabled' : ''}>${icon.scan}인증해주기</button>
       <p class="caption">상대가 미션을 했다면, 상대가 띄운 QR을 스캔해 주세요</p>
     </div>
-    ${s.missions.length ? togetherGuide(s.missions) : ''}
+    ${s.missions.length ? togetherGuide() : ''}
     ${sections || '<section class="card"><p class="card-text">아직 등록된 미션이 없어요.</p></section>'}`;
 }
 
 /** 함께 인증 안내: 예외(혼자 인증)만 따로 표시하므로 규칙을 한 번 짚어 준다 */
-function togetherGuide(missions) {
-  const solo = missions.filter((m) => !m.together).length;
-  return `<div class="notice together-notice"><span class="together-emoji" aria-hidden="true">🤝</span><span>
-    인증하면 <b>상대도 같은 칸을 받아요.</b>${solo ? ' <b>🙋 혼자 인증</b> 미션만 나만 받아요.' : ''}</span></div>`;
+function togetherGuide() {
+  return `<div class="notice together-notice"><span>
+    ${modePill(true)} 상대도 같은 칸을 받아요 <span class="guide-sep">·</span> ${modePill(false)} 나만 받아요</span></div>`;
+}
+
+/** 미션마다 붙는 작은 표시: 함께 인증 / 혼자 인증 */
+function modePill(together) {
+  return together ? '<span class="mode-pill together">함께</span>' : '<span class="mode-pill solo">혼자</span>';
 }
 
 function missionRow(m, disabled) {
   if (m.done) {
     return `<li class="row done">
-      <div class="row-main"><p class="row-title">${esc(m.text)}</p><p class="row-sub">${esc(m.verifierName)}님이 인증</p></div>
+      <div class="row-main"><p class="row-title">${modePill(m.together)}${esc(m.text)}</p><p class="row-sub">${esc(m.verifierName)}님이 인증</p></div>
       <span class="done-mark" aria-label="인증 완료">${icon.check}</span>
     </li>`;
   }
   return `<li class="row">
-    <div class="row-main"><p class="row-title">${esc(m.text)}</p>${m.together ? '' : '<p class="row-sub solo">🙋 혼자 인증 · 나만 칸을 받아요</p>'}</div>
+    <div class="row-main"><p class="row-title">${modePill(m.together)}${esc(m.text)}</p></div>
     <button class="btn tinted sm" data-action="request" data-mission="${esc(m.id)}" ${disabled ? 'disabled' : ''}>인증받기</button>
   </li>`;
 }
@@ -633,8 +637,8 @@ async function requestVerify(missionId) {
      <div class="qr-box">${data.qrSvg}</div>
      <p class="sheet-text">미션을 함께한 상대에게 <b>인증해주기</b>로<br>이 QR을 스캔해 달라고 하세요</p>
      ${mission.together
-       ? '<p class="together-badge">🤝 함께 인증 · 스캔해 준 상대도 같은 칸을 받아요</p>'
-       : '<p class="together-badge solo">🙋 혼자 인증 · 이 미션은 나만 칸을 받아요</p>'}
+       ? '<p class="together-badge">함께 인증 · 스캔해 준 상대도 같은 칸을 받아요</p>'
+       : '<p class="together-badge solo">혼자 인증 · 이 미션은 나만 칸을 받아요</p>'}
      <p class="timer" data-timer></p>
      <button class="btn secondary block" data-close>닫기</button>`,
     {
