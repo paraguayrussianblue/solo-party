@@ -123,7 +123,20 @@ class ApiFlowTest {
         // 본인 QR은 본인이 인증할 수 없음
         assertThat(post("/api/verify/confirm", a, Map.of("token", token1)).status()).isEqualTo(400);
 
-        // 상대가 스캔 → 인증 완료
+        // 동성(남-남)이 스캔 → 거절, 요청자 화면에도 거절 상태가 보이고 그 QR은 더 못 씀
+        String sameSex = login("이서준", "1102");
+        Res rs = post("/api/verify/request", a, Map.of("missionId", lo.get(0)));
+        String tokenSame = rs.body().get("token").asString();
+        Res same = post("/api/verify/confirm", sameSex, Map.of("token", tokenSame));
+        assertThat(same.status()).isEqualTo(409);
+        assertThat(same.body().get("code").asString()).isEqualTo("same_gender");
+        Res sameStatus = get("/api/verify/status/" + tokenSame, a);
+        assertThat(sameStatus.body().get("status").asString()).isEqualTo("same_gender");
+        assertThat(sameStatus.body().get("verifierName").asString()).isEqualTo("이서준");
+        assertThat(post("/api/verify/confirm", b, Map.of("token", tokenSame)).status()).isEqualTo(409);
+
+        // 새 QR을 이성이 스캔 → 인증 완료
+        token1 = post("/api/verify/request", a, Map.of("missionId", lo.get(0))).body().get("token").asString();
         Res c1 = post("/api/verify/confirm", b, Map.of("token", token1));
         assertThat(c1.status()).isEqualTo(200);
         assertThat(c1.body().get("requesterName").asString()).isEqualTo("김민준");
@@ -162,7 +175,7 @@ class ApiFlowTest {
         String admin = admin();
         Res as = get("/api/admin/state", admin);
         assertThat(as.body().at("/bingo/0/name").asString()).isEqualTo("김민준");
-        assertThat(as.body().at("/stats/loggedIn").asInt()).isEqualTo(2);
+        assertThat(as.body().at("/stats/loggedIn").asInt()).isEqualTo(3);
 
         // 라운드 변경 → 참가자 화면 반영
         assertThat(call("PUT", "/api/admin/settings", admin, Map.of("currentRound", 3)).status()).isEqualTo(200);

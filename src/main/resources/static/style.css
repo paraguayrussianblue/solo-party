@@ -294,6 +294,16 @@ input[type='radio'] { width: auto; accent-color: var(--red); }
 .result-icon.ok { background: var(--pine-50); color: var(--pine); }
 .result-icon.fail { background: var(--red-50); color: var(--red); }
 .result-icon.time { background: var(--gold-50); color: var(--gold-ink); }
+.result-icon.santa { width: 72px; height: 72px; background: var(--red-50); font-size: 40px; line-height: 1; animation: santa-shake 0.9s ease-in-out 2; }
+.result .accent { color: var(--red); }
+@keyframes santa-shake {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-14deg); }
+  40% { transform: rotate(12deg); }
+  60% { transform: rotate(-8deg); }
+  80% { transform: rotate(5deg); }
+}
+@media (prefers-reduced-motion: reduce) { .result-icon.santa { animation: none; } }
 .scan-box { position: relative; border-radius: 18px; overflow: hidden; background: #111; aspect-ratio: 1; }
 .scan-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .scan-frame { position: absolute; inset: 18%; border-radius: 20px; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35); outline: 3px solid #fff; }

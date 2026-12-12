@@ -463,12 +463,22 @@ async function pickCell(cell) {
 }
 
 function resultHtml(kind, title, body, actions) {
+  const mark = kind === 'ok' ? icon.check : kind === 'time' ? icon.clock : kind === 'santa' ? '🎅' : icon.alert;
   return `<div class="result">
-    <div class="result-icon ${kind}">${kind === 'ok' ? icon.check : kind === 'time' ? icon.clock : icon.alert}</div>
+    <div class="result-icon ${kind}">${mark}</div>
     <h3 class="sheet-title">${title}</h3>
     <p class="sheet-text">${body}</p>
     ${actions}
   </div>`;
+}
+
+/** 동성끼리 인증하려 할 때의 팝업. 서버 GameService.SAME_GENDER_MESSAGE 와 같은 내용 */
+const SANTA_TITLE = '산타가 고개를 저어요';
+function santaHtml(otherName, actions) {
+  const who = otherName ? `<b>${esc(otherName)}</b>님과는 인증할 수 없어요.<br>` : '';
+  return resultHtml('santa', SANTA_TITLE,
+    `${who}동성끼리의 우정은 선물 목록에 없어요.<br>빙고 미션은 <b class="accent">이성에게만</b> 인증받을 수 있어요!`,
+    actions);
 }
 
 /** 인증받기: QR을 띄우고 상대가 스캔할 때까지 기다린다. */
@@ -521,6 +531,7 @@ async function requestVerify(missionId) {
       const r = await api('GET', `/api/verify/status/${encodeURIComponent(data.token)}`);
       if (m.closed || finished) return;
       if (r.status === 'done') return done(r);
+      if (r.status === 'same_gender') return sameGender(r);
       if (r.status === 'expired' || r.status === 'invalid') return expired();
     } catch {
       /* 일시적인 네트워크 오류는 다음 폴링에서 재시도 */
@@ -545,6 +556,19 @@ async function requestVerify(missionId) {
       document.querySelector('.board')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
     refresh(true).catch(() => {});
+  }
+
+  function sameGender(r) {
+    finished = true;
+    stopTimers();
+    m.setContent(
+      santaHtml(r.verifierName,
+        `<div class="btn-row"><button class="btn secondary" data-close>닫기</button><button class="btn primary" data-retry>QR 다시 만들기</button></div>`),
+    );
+    m.el.querySelector('[data-retry]').addEventListener('click', () => {
+      m.close();
+      requestVerify(missionId);
+    });
   }
 
   function expired() {
@@ -613,6 +637,10 @@ async function confirmToken(token, modal) {
          <button class="btn primary block" data-close>확인</button>`),
     );
   } catch (err) {
+    if (err.code === 'same_gender') {
+      m.setContent(santaHtml(null, '<button class="btn primary block" data-close>알겠어요</button>'));
+      return;
+    }
     m.setContent(
       resultHtml('fail', '인증하지 못했어요', esc(err.message),
         `<div class="btn-row"><button class="btn secondary" data-close>닫기</button><button class="btn primary" data-retry>다시 스캔</button></div>`),

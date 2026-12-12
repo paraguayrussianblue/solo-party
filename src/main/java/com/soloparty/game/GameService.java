@@ -51,6 +51,9 @@ import static com.soloparty.game.GameRules.normName;
 @Service
 public class GameService {
 
+    /** 동성끼리 인증하려 할 때의 안내. 화면(app.js SANTA_*)에는 같은 내용을 팝업으로 보여 준다. */
+    static final String SAME_GENDER_MESSAGE = "동성끼리의 우정은 선물 목록에 없어요. 빙고 미션은 이성에게만 인증받을 수 있어요!";
+
     private final SettingsRepository settingsRepo;
     private final ParticipantRepository participantRepo;
     private final MissionRepository missionRepo;
@@ -203,8 +206,9 @@ public class GameService {
             return new Views.VerifyStatus("expired", null);
         }
         if (c.status() == ChallengeStore.Status.PENDING) return new Views.VerifyStatus("pending", null);
+        String status = c.status() == ChallengeStore.Status.SAME_GENDER ? "same_gender" : "done";
         String verifierName = atomically(() -> participantRepo.findById(c.verifierId()).map(Participant::getName).orElse(null));
-        return new Views.VerifyStatus("done", verifierName);
+        return new Views.VerifyStatus(status, verifierName);
     }
 
     public void cancelVerification(Participant me, String token) {
@@ -217,6 +221,9 @@ public class GameService {
             Challenge c = challenges.get(token);
             if (c == null) throw ApiException.notFound("유효하지 않은 QR이에요. 상대방에게 QR을 다시 띄워 달라고 해 주세요.");
             if (c.status() == ChallengeStore.Status.DONE) throw ApiException.conflict("이미 인증이 끝난 QR이에요.");
+            if (c.status() == ChallengeStore.Status.SAME_GENDER) {
+                throw ApiException.conflict("이미 거절된 QR이에요. 상대방에게 QR을 다시 띄워 달라고 해 주세요.");
+            }
             if (c.isExpired(now())) throw new ApiException(410, "시간이 지난 QR이에요. 상대방에게 QR을 다시 띄워 달라고 해 주세요.");
             if (c.participantId().equals(me.getId())) {
                 throw ApiException.badRequest("내 미션은 내가 인증할 수 없어요. 미션을 함께한 상대방이 스캔해야 해요.");
@@ -226,6 +233,10 @@ public class GameService {
             Participant requester = s.participant(c.participantId()).orElse(null);
             Mission mission = s.mission(c.missionId()).orElse(null);
             if (requester == null || mission == null) throw ApiException.notFound("인증 정보를 찾을 수 없어요.");
+            if (requester.isMale() == me.isMale()) {
+                c.rejectSameGender(me.getId());
+                throw new ApiException(409, SAME_GENDER_MESSAGE, "same_gender");
+            }
             Board board = s.boardOf(requester.getId());
             if (board.verifications().stream().anyMatch(v -> v.getMissionId().equals(mission.getId()))) {
                 throw ApiException.conflict("이미 인증된 미션이에요.");

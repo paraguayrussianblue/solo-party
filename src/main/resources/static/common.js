@@ -67,7 +67,7 @@ export function createApi(tokenKey, onUnauthorized) {
       onUnauthorized?.();
     }
     if (!res.ok) {
-      throw Object.assign(new Error(data?.error || `요청에 실패했어요. (${res.status})`), { status: res.status });
+      throw Object.assign(new Error(data?.error || `요청에 실패했어요. (${res.status})`), { status: res.status, code: data?.code });
     }
     return data;
   };

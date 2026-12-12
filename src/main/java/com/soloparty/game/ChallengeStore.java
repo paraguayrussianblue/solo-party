@@ -12,7 +12,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class ChallengeStore {
 
-    public enum Status { PENDING, DONE }
+    /** SAME_GENDER: 동성이 스캔해서 거절된 QR. 요청자 화면에도 거절 팝업을 띄우고, 이 QR은 더 쓰지 않는다. */
+    public enum Status { PENDING, DONE, SAME_GENDER }
 
     public static final class Challenge {
         private final String participantId;
@@ -36,6 +37,11 @@ public class ChallengeStore {
         void complete(String verifierId) {
             this.verifierId = verifierId;
             this.status = Status.DONE;
+        }
+
+        void rejectSameGender(String verifierId) {
+            this.verifierId = verifierId;
+            this.status = Status.SAME_GENDER;
         }
     }
 
