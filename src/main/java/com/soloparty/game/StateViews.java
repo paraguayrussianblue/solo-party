@@ -50,7 +50,7 @@ public final class StateViews {
         String mode = started ? st.getLotteryRunMode() : st.getLotteryMode();
         List<PoolEntry> pool = started
                 ? s.lotteryEntries().stream().map(e -> new PoolEntry(e.getParticipantId(), e.getTickets())).toList()
-                : s.participants().stream().map(p -> new PoolEntry(p.getId(), s.boardOf(p.getId()).count())).toList();
+                : s.participants().stream().map(p -> new PoolEntry(p.getId(), GameRules.ticketsFor(s.boardOf(p.getId()).count()))).toList();
         List<String> winners = s.draws().stream().map(LotteryDraw::getParticipantId).toList();
         int drawn = s.draws().size();
         return new LotteryStatus(started, mode, pool, GameRules.remainingTickets(pool, winners, mode), s.draws(),

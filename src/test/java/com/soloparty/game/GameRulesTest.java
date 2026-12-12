@@ -76,6 +76,16 @@ class GameRulesTest {
     }
 
     @Test
+    void 빙고_개수에_따라_추첨권_수가_정해진다() {
+        assertThat(GameRules.ticketsFor(0)).isEqualTo(1);
+        assertThat(GameRules.ticketsFor(1)).isEqualTo(2);
+        assertThat(GameRules.ticketsFor(2)).isEqualTo(2);
+        assertThat(GameRules.ticketsFor(3)).isEqualTo(3);
+        assertThat(GameRules.ticketsFor(7)).isEqualTo(3);
+        assertThat(GameRules.ticketsFor(8)).isEqualTo(5);
+    }
+
+    @Test
     void 일인일회_방식은_당첨자의_추첨권을_모두_뺀다() {
         List<PoolEntry> pool = List.of(new PoolEntry("a", 8), new PoolEntry("b", 1));
         Map<String, Integer> remaining = GameRules.remainingTickets(pool, List.of("a"), GameRules.MODE_PERSON);

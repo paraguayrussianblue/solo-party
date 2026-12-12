@@ -270,8 +270,34 @@ function viewSeat(s) {
 
 /* ── 빙고 ── */
 
+/** 빙고 개수 → 추첨권 수. 서버 GameRules.ticketsFor 와 같은 표 */
+const TICKET_TIERS = [
+  { min: 0, max: 0, label: '0빙고', tickets: 1 },
+  { min: 1, max: 2, label: '1~2빙고', tickets: 2 },
+  { min: 3, max: 7, label: '3~7빙고', tickets: 3 },
+  { min: 8, max: 8, label: '8빙고 (올빙고)', tickets: 5 },
+];
+const tierOf = (bingo) => TICKET_TIERS.find((t) => bingo >= t.min && bingo <= t.max) ?? TICKET_TIERS[0];
+
+/** 다음 단계까지 남은 빙고 안내. 마지막 단계면 빈 문자열 */
+function nextTierHint(bingo) {
+  const i = TICKET_TIERS.indexOf(tierOf(bingo));
+  const next = TICKET_TIERS[i + 1];
+  return next ? `${next.min - bingo}빙고 더 하면 추첨권 ${next.tickets}장` : '';
+}
+
+function ticketTable(bingo) {
+  const cur = tierOf(bingo);
+  const rows = TICKET_TIERS.map((t) => `<li class="tier-row ${t === cur ? 'me' : ''}">
+      <span>${t.label}</span><b>${t.tickets}장</b>${t === cur ? '<em>지금</em>' : ''}
+    </li>`).join('');
+  return `<ul class="tiers">${rows}</ul>`;
+}
+
 function viewBingo(s) {
   const b = s.bingo;
+  const tickets = tierOf(b.count).tickets;
+  const hint = b.locked ? '' : nextTierHint(b.count);
   const marked = new Set(b.marked);
   const lineCells = new Set(b.lines.flat());
 
@@ -311,7 +337,7 @@ function viewBingo(s) {
     <section class="hero">
       <p class="eyebrow">미션 빙고</p>
       <h1>${b.count ? `<em>${b.count}빙고</em> 완성!` : '첫 빙고에<br>도전해 보세요'}</h1>
-      <p class="lead">${b.count ? `추첨권 ${b.count}장을 모았어요` : '미션을 하고 상대에게 인증받으면 같은 난이도 칸을 지울 수 있어요'}</p>
+      <p class="lead">${b.count ? `지금 추첨권 ${tickets}장이에요` : `기본 추첨권 ${tickets}장 · 미션을 하고 상대에게 인증받으면 같은 난이도 칸을 지울 수 있어요`}${hint ? `<br><strong>${hint}</strong>` : ''}</p>
     </section>
     ${notices}
     <section class="card board-card">
@@ -371,7 +397,7 @@ function viewDraw(s) {
     <section class="hero">
       <p class="eyebrow">행운의 추첨</p>
       <h1>내 추첨권<br><em>${l.myTickets}장</em></h1>
-      <p class="lead">${l.started ? '추첨 시작 시점의 빙고 개수로 확정됐어요' : `빙고 1줄마다 추첨권 1장이에요`}${l.totalTickets ? ` · 전체 ${l.totalTickets}장 중 ${pct}%` : ''}</p>
+      <p class="lead">${l.started ? '추첨 시작 시점의 빙고 개수로 확정됐어요' : `지금 ${s.bingo.count}빙고 기준이에요. 빙고를 더 하면 늘어나요`}${l.totalTickets ? ` · 전체 ${l.totalTickets}장 중 ${pct}%` : ''}</p>
     </section>
     ${myWins.length ? `<section class="card win-card">
       <p class="win-rank">${myWins.map((w) => `${w.rank}등`).join(' · ')} 당첨</p>
@@ -383,9 +409,13 @@ function viewDraw(s) {
       <ul class="prizes">${prizes}</ul>
     </section>
     <section class="card">
+      <div class="card-head"><h2>빙고별 추첨권</h2><span class="card-meta">빙고 0개여도 1장</span></div>
+      ${ticketTable(s.bingo.count)}
+    </section>
+    <section class="card">
       <div class="card-head"><h2>추첨 방법</h2></div>
       <ul class="bullets">
-        <li>빙고 1줄 = 추첨권 1장 (최대 8장)</li>
+        <li>추첨권이 많을수록 당첨 확률이 높아요</li>
         <li>3등 3명 → 2등 2명 → 1등 1명 순서로 뽑아요</li>
         <li>${rule}</li>
       </ul>
@@ -422,7 +452,7 @@ async function pickCell(cell) {
     const r = await api('POST', '/api/bingo/mark', { cell });
     await refresh(true);
     if (r.newLines > 0) {
-      toast(`빙고! 지금 ${r.bingo}빙고예요`, 'party');
+      toast(`빙고! 지금 ${r.bingo}빙고 · 추첨권 ${tierOf(r.bingo).tickets}장`, 'party');
       document.querySelector('.board')?.classList.add('celebrate');
     } else {
       toast('칸을 지웠어요');

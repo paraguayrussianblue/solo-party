@@ -184,7 +184,7 @@ function viewRun() {
         <div><b>${st.participants}</b><span>참가자 (남 ${st.men} · 여 ${st.women})</span></div>
         <div><b>${st.loggedIn}</b><span>로그인한 참가자</span></div>
         <div><b>${st.verifications}</b><span>미션 인증</span></div>
-        <div><b>${st.totalBingo}</b><span>전체 빙고 = 추첨권</span></div>
+        <div><b>${st.totalBingo}</b><span>전체 빙고</span></div>
       </div>
     </section>
 
@@ -572,7 +572,7 @@ function viewDraw() {
       <div class="stage-next">${L.done ? '모든 추첨이 끝났어요' : `${next}등 추첨 <small>(${nthOfRank}/${totalOfRank})</small>`}</div>
       <div class="roller ${last ? 'reveal' : ''}" id="roller">${last ? `<span class="roller-rank">${last.rank}등</span><span class="roller-name">${esc(last.name)}</span>` : '?'}</div>
       <button class="btn primary lg" data-action="draw" ${L.done || noTickets || animating ? 'disabled' : ''}>${drawLabel}</button>
-      ${noTickets ? `<p class="hint">${L.started ? '추첨권이 남은 사람이 없어 더 뽑을 수 없어요.' : '빙고를 1개 이상 만든 사람이 없어 아직 추첨할 수 없어요.'}</p>` : ''}
+      ${noTickets ? `<p class="hint">${L.started ? '추첨권이 남은 사람이 없어 더 뽑을 수 없어요.' : '참가자가 없어 아직 추첨할 수 없어요.'}</p>` : ''}
       <div class="prizes stage-prizes">${results}</div>
       <button class="btn secondary sm" data-action="fullscreen">전체 화면</button>
     </section>
@@ -590,7 +590,7 @@ function viewDraw() {
       <div class="card-title">추첨권 현황 <span class="sub">${L.started ? `확정 ${totalTickets}장 · 남은 ${remainTickets}장` : `현재 ${totalTickets}장 (미확정)`}</span></div>
       <div class="table-wrap"><table class="grid">
         <thead><tr><th>이름</th><th>추첨권</th><th>남은</th><th>다음 확률</th></tr></thead>
-        <tbody>${pool || '<tr><td colspan="4" class="muted center">추첨권을 가진 참가자가 없어요 (빙고 0개)</td></tr>'}</tbody>
+        <tbody>${pool || '<tr><td colspan="4" class="muted center">추첨권을 가진 참가자가 없어요</td></tr>'}</tbody>
       </table></div>
       ${L.started ? '<button class="btn danger" data-action="reset-lottery">추첨 다시 하기 (결과 초기화)</button>' : ''}
     </section>`;

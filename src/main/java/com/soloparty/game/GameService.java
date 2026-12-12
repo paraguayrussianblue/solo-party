@@ -524,7 +524,7 @@ public class GameService {
             List<Participant> people = s.participants();
             long at = now() - 60_000L * 60;
             int withBingo = 0;
-            int lines = 0;
+            int tickets = 0;
             List<Verification> out = new ArrayList<>();
             for (Participant p : people) {
                 List<Participant> verifiers = people.stream().filter(o -> o.isMale() != p.isMale()).toList();
@@ -552,10 +552,10 @@ public class GameService {
                 out.addAll(mine);
                 int count = GameRules.boardOf(mine, p.getId()).count();
                 if (count > 0) withBingo++;
-                lines += count;
+                tickets += GameRules.ticketsFor(count);
             }
             verificationRepo.saveAll(out);
-            return new Views.SimulateResult(people.size(), withBingo, lines);
+            return new Views.SimulateResult(people.size(), withBingo, tickets);
         });
     }
 

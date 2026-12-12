@@ -153,7 +153,8 @@ class ApiFlowTest {
 
         Res after = get("/api/state", a);
         assertThat(after.body().at("/bingo/count").asInt()).isEqualTo(1);
-        assertThat(after.body().at("/lottery/myTickets").asInt()).isEqualTo(1);
+        assertThat(after.body().at("/lottery/myTickets").asInt()).isEqualTo(2); // 1빙고 = 2장
+        assertThat(get("/api/state", b).body().at("/lottery/myTickets").asInt()).isEqualTo(1); // 0빙고 = 기본 1장
 
         // 관리자
         assertThat(post("/api/admin/login", null, Map.of("password", "nope")).status()).isEqualTo(401);
@@ -168,17 +169,18 @@ class ApiFlowTest {
         assertThat(get("/api/state", a).body().at("/seating/myTable").asInt()).isEqualTo(3);
         assertThat(call("PUT", "/api/admin/settings", admin, Map.of("currentRound", 4)).status()).isEqualTo(400);
 
-        // 추첨: 추첨권 가진 사람이 김민준뿐 → 3등 당첨, 다음은 추첨권 없음
+        // 추첨: 빙고 0개여도 모두 1장씩 있으므로 3등부터 6번 모두 뽑히고, 그다음은 추첨 완료
         Res d1 = post("/api/admin/lottery/draw", admin, null);
         assertThat(d1.status()).isEqualTo(200);
         assertThat(d1.body().at("/draw/rank").asInt()).isEqualTo(3);
-        assertThat(d1.body().at("/draw/name").asString()).isEqualTo("김민준");
+        for (int i = 1; i < 6; i++) {
+            assertThat(post("/api/admin/lottery/draw", admin, null).status()).isEqualTo(200);
+        }
         assertThat(post("/api/admin/lottery/draw", admin, null).status()).isEqualTo(409);
 
         JsonNode lot = get("/api/state", a).body();
         assertThat(lot.at("/bingo/locked").asBoolean()).isTrue();
-        assertThat(lot.at("/lottery/results").size()).isEqualTo(1);
-        assertThat(lot.at("/lottery/results/0/isMe").asBoolean()).isTrue();
+        assertThat(lot.at("/lottery/results").size()).isEqualTo(6);
         assertThat(call("PUT", "/api/admin/settings", admin, Map.of("lotteryMode", "ticket")).status()).isEqualTo(409);
 
         // 빙고 마감 후에는 인증 불가

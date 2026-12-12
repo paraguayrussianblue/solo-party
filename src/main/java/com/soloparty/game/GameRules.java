@@ -36,6 +36,18 @@ public final class GameRules {
             List.of(0, 3, 6), List.of(1, 4, 7), List.of(2, 5, 8),
             List.of(0, 4, 8), List.of(2, 4, 6));
 
+    /**
+     * 빙고 개수 → 추첨권 수. 빙고가 없어도 1장은 받는다.
+     * 0빙고 1장 · 1~2빙고 2장 · 3~7빙고 3장 · 8빙고(올빙고) 5장.
+     * 참가자 화면(app.js TICKET_TIERS)에도 같은 표가 있으니 함께 고칠 것.
+     */
+    public static int ticketsFor(int bingo) {
+        if (bingo >= 8) return 5;
+        if (bingo >= 3) return 3;
+        if (bingo >= 1) return 2;
+        return 1;
+    }
+
     /** 추첨 순서: 3등 3회 → 2등 2회 → 1등 1회 */
     public static final List<Integer> PRIZES = List.of(3, 3, 3, 2, 2, 1);
 
