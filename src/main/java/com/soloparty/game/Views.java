@@ -1,0 +1,131 @@
+package com.soloparty.game;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.util.List;
+import java.util.Map;
+
+/** API 응답 모양 (프론트엔드가 그대로 사용하는 JSON) */
+public final class Views {
+
+    private Views() {
+    }
+
+    public record Ok(boolean ok) {
+        public static final Ok OK = new Ok(true);
+    }
+
+    public record Token(String token) {
+    }
+
+    public record Party(String title, String date) {
+    }
+
+    /* ───────────── 참가자 화면 ───────────── */
+
+    public record ParticipantState(Me me, Party party, Seating seating, BingoView bingo,
+                                   List<MissionView> missions, LotteryView lottery) {
+    }
+
+    public record Me(String id, String name, String gender) {
+    }
+
+    public record Seating(int currentRound, int roundCount, RoundView round, Integer myTable,
+                          List<HistoryItem> history, String teamLabel, List<String> teammates) {
+    }
+
+    public record RoundView(int no, String label, String time, List<TableView> tables) {
+    }
+
+    public record TableView(int no, List<PersonView> men, List<PersonView> women) {
+    }
+
+    public record PersonView(String name, String gender, @JsonProperty("isMe") boolean isMe) {
+    }
+
+    public record HistoryItem(int no, String label, String time, Integer table) {
+    }
+
+    public record BingoView(List<String> layout, List<Integer> marked, List<List<Integer>> lines, int count,
+                            Map<String, Integer> pending, Map<String, Integer> available, boolean locked) {
+    }
+
+    public record MissionView(String id, String level, String text, boolean done, String verifierName) {
+    }
+
+    public record LotteryView(boolean started, boolean done, String mode, List<Integer> prizes,
+                              int myTickets, int totalTickets, List<ResultView> results) {
+    }
+
+    public record ResultView(int rank, String name, @JsonProperty("isMe") boolean isMe) {
+    }
+
+    /* ───────────── 미션 인증 ───────────── */
+
+    public record VerifyRequest(String token, String url, String qrSvg, long ttlMs) {
+    }
+
+    public record VerifyStatus(String status, String verifierName) {
+    }
+
+    public record VerifyConfirm(String requesterName, String missionText, String level) {
+    }
+
+    public record MarkResult(int bingo, int newLines) {
+    }
+
+    /* ───────────── 관리자 화면 ───────────── */
+
+    public record AdminState(SettingsView settings, List<String> board, List<String> levels, List<Integer> prizes,
+                             List<ParticipantRow> participants, List<MissionRow> missions, List<RoundRow> rounds,
+                             List<BingoRow> bingo, AdminLottery lottery, Stats stats, String publicUrl) {
+    }
+
+    public record SettingsView(String title, String date, int teamCount, int currentRound,
+                               boolean bingoLocked, String lotteryMode) {
+    }
+
+    public record ParticipantRow(String id, String name, String gender, String phone4, Integer team) {
+    }
+
+    public record MissionRow(String id, String level, String text) {
+    }
+
+    public record RoundRow(String label, String time, List<TableRow> tables) {
+    }
+
+    public record TableRow(int men, int women) {
+    }
+
+    public record BingoRow(String id, String name, String gender, int count, List<Integer> marked,
+                           Map<String, Integer> pending, List<VerificationRow> verifications) {
+    }
+
+    public record VerificationRow(String id, String level, String missionText, String verifierName, long at, Integer cell) {
+    }
+
+    public record AdminLottery(boolean started, boolean done, String mode, Integer nextRank,
+                               List<PoolRow> pool, List<DrawRow> draws) {
+    }
+
+    public record PoolRow(String participantId, String name, String gender, int tickets, int remaining) {
+    }
+
+    public record DrawRow(int rank, String name, long at) {
+    }
+
+    public record Stats(int participants, int men, int women, int loggedIn, int verifications, int totalBingo) {
+    }
+
+    public record SimulateResult(int participants, int withBingo, int totalTickets) {
+    }
+
+    public record DrawResult(Winner draw, List<String> candidates, long revealInMs) {
+    }
+
+    public record Winner(int rank, String name) {
+    }
+
+    public record Svg(String svg) {
+    }
+}

@@ -1,0 +1,256 @@
+package com.soloparty;
+
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** 실제 서버를 띄워 참가자·관리자 흐름 전체를 HTTP로 검증한다 */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "spring.datasource.url=jdbc:h2:mem:flowtest;DB_CLOSE_DELAY=-1",
+        "app.admin-password=test-admin",
+        "app.reveal-delay-ms=0"
+})
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class ApiFlowTest {
+
+    @Value("${local.server.port}")
+    int port;
+
+    private final HttpClient http = HttpClient.newHttpClient();
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    record Res(int status, JsonNode body) {
+    }
+
+    private Res call(String method, String path, String token, Object body) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("Content-Type", "application/json")
+                .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+        if (token != null) b.header("Authorization", "Bearer " + token);
+        HttpResponse<String> res = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        String text = res.body();
+        return new Res(res.statusCode(), text == null || text.isBlank() || !text.trim().startsWith("{")
+                ? null : json.readTree(text));
+    }
+
+    private Res get(String path, String token) throws Exception {
+        return call("GET", path, token, null);
+    }
+
+    private Res post(String path, String token, Object body) throws Exception {
+        return call("POST", path, token, body);
+    }
+
+    private String login(String name, String phone4) throws Exception {
+        Res r = post("/api/login", null, Map.of("name", name, "phone4", phone4));
+        assertThat(r.status()).as(String.valueOf(r.body())).isEqualTo(200);
+        return r.body().get("token").asString();
+    }
+
+    private String admin() throws Exception {
+        return post("/api/admin/login", null, Map.of("password", "test-admin")).body().get("token").asString();
+    }
+
+    /** requester 가 QR을 띄우고 verifier 가 스캔해 준다 */
+    private void verify(String requester, String verifier, String missionId) throws Exception {
+        Res req = post("/api/verify/request", requester, Map.of("missionId", missionId));
+        assertThat(req.status()).as(String.valueOf(req.body())).isEqualTo(200);
+        Res ok = post("/api/verify/confirm", verifier, Map.of("token", req.body().get("token").asString()));
+        assertThat(ok.status()).as(String.valueOf(ok.body())).isEqualTo(200);
+    }
+
+    private List<String> missionIds(JsonNode state, String level) {
+        List<String> ids = new ArrayList<>();
+        for (JsonNode m : state.get("missions")) if (m.get("level").asString().equals(level)) ids.add(m.get("id").asString());
+        return ids;
+    }
+
+    @Test
+    @Order(1)
+    void 로그인_자리_미션인증_빙고_추첨_전체_흐름() throws Exception {
+        // 화면
+        HttpResponse<String> page = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v/abcdefgh")).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("app.js");
+        assertThat(http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/admin")).build(),
+                HttpResponse.BodyHandlers.ofString()).body()).contains("admin.js");
+        assertThat(get("/vendor/jsQR.js", null).status()).isEqualTo(200);
+
+        // 로그인
+        assertThat(post("/api/login", null, Map.of("name", "김민준", "phone4", "0000")).status()).isEqualTo(401);
+        String a = login(" 김 민준 ", "1101"); // 공백은 무시
+        String b = login("김서연", "2201");
+
+        // 자리
+        Res st = get("/api/state", a);
+        assertThat(st.status()).isEqualTo(200);
+        assertThat(st.body().at("/seating/myTable").asInt()).isEqualTo(1);
+        assertThat(st.body().at("/seating/roundCount").asInt()).isEqualTo(3);
+        assertThat(st.body().at("/seating/round/tables").size()).isEqualTo(5);
+        assertThat(st.body().at("/seating/round/tables/0/men/0/isMe").asBoolean()).isTrue();
+        assertThat(st.body().toString()).doesNotContain("1101"); // 뒷번호는 참가자 화면에 노출되지 않음
+        assertThat(st.body().at("/bingo/count").asInt()).isZero();
+
+        List<String> lo = missionIds(st.body(), "하");
+        List<String> hi = missionIds(st.body(), "상");
+
+        // 인증 QR 요청 → 대기 중
+        Res r1 = post("/api/verify/request", a, Map.of("missionId", lo.get(0)));
+        assertThat(r1.status()).isEqualTo(200);
+        String token1 = r1.body().get("token").asString();
+        assertThat(r1.body().get("qrSvg").asString()).startsWith("<svg");
+        assertThat(r1.body().get("url").asString()).endsWith("/v/" + token1);
+        assertThat(get("/api/verify/status/" + token1, a).body().get("status").asString()).isEqualTo("pending");
+
+        // 본인 QR은 본인이 인증할 수 없음
+        assertThat(post("/api/verify/confirm", a, Map.of("token", token1)).status()).isEqualTo(400);
+
+        // 상대가 스캔 → 인증 완료
+        Res c1 = post("/api/verify/confirm", b, Map.of("token", token1));
+        assertThat(c1.status()).isEqualTo(200);
+        assertThat(c1.body().get("requesterName").asString()).isEqualTo("김민준");
+        Res s1 = get("/api/verify/status/" + token1, a);
+        assertThat(s1.body().get("status").asString()).isEqualTo("done");
+        assertThat(s1.body().get("verifierName").asString()).isEqualTo("김서연");
+
+        // 같은 QR 재사용 불가, 같은 미션 재인증 불가
+        assertThat(post("/api/verify/confirm", b, Map.of("token", token1)).status()).isEqualTo(409);
+        assertThat(post("/api/verify/request", a, Map.of("missionId", lo.get(0))).status()).isEqualTo(409);
+
+        // 칸 고르기: '중' 칸(0)은 불가, '하' 칸(1)은 가능, 인증 1건으로 칸 1개만
+        assertThat(post("/api/bingo/mark", a, Map.of("cell", 0)).status()).isEqualTo(409);
+        assertThat(post("/api/bingo/mark", a, Map.of("cell", 1)).status()).isEqualTo(200);
+        assertThat(post("/api/bingo/mark", a, Map.of("cell", 3)).status()).isEqualTo(409);
+
+        // 가운데 세로줄(1-4-7: 하 상 하) 완성 → 1빙고
+        verify(a, b, lo.get(1));
+        post("/api/bingo/mark", a, Map.of("cell", 7));
+        verify(a, b, hi.get(0));
+        Res m = post("/api/bingo/mark", a, Map.of("cell", 4));
+        assertThat(m.body().get("bingo").asInt()).isEqualTo(1);
+        assertThat(m.body().get("newLines").asInt()).isEqualTo(1);
+
+        // '상' 칸은 1개뿐 → 두 번째 '상' 미션은 요청 불가
+        assertThat(post("/api/verify/request", a, Map.of("missionId", hi.get(1))).status()).isEqualTo(409);
+
+        Res after = get("/api/state", a);
+        assertThat(after.body().at("/bingo/count").asInt()).isEqualTo(1);
+        assertThat(after.body().at("/lottery/myTickets").asInt()).isEqualTo(1);
+
+        // 관리자
+        assertThat(post("/api/admin/login", null, Map.of("password", "nope")).status()).isEqualTo(401);
+        assertThat(get("/api/admin/state", null).status()).isEqualTo(401);
+        String admin = admin();
+        Res as = get("/api/admin/state", admin);
+        assertThat(as.body().at("/bingo/0/name").asString()).isEqualTo("김민준");
+        assertThat(as.body().at("/stats/loggedIn").asInt()).isEqualTo(2);
+
+        // 라운드 변경 → 참가자 화면 반영
+        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("currentRound", 3)).status()).isEqualTo(200);
+        assertThat(get("/api/state", a).body().at("/seating/myTable").asInt()).isEqualTo(3);
+        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("currentRound", 4)).status()).isEqualTo(400);
+
+        // 추첨: 추첨권 가진 사람이 김민준뿐 → 3등 당첨, 다음은 추첨권 없음
+        Res d1 = post("/api/admin/lottery/draw", admin, null);
+        assertThat(d1.status()).isEqualTo(200);
+        assertThat(d1.body().at("/draw/rank").asInt()).isEqualTo(3);
+        assertThat(d1.body().at("/draw/name").asString()).isEqualTo("김민준");
+        assertThat(post("/api/admin/lottery/draw", admin, null).status()).isEqualTo(409);
+
+        JsonNode lot = get("/api/state", a).body();
+        assertThat(lot.at("/bingo/locked").asBoolean()).isTrue();
+        assertThat(lot.at("/lottery/results").size()).isEqualTo(1);
+        assertThat(lot.at("/lottery/results/0/isMe").asBoolean()).isTrue();
+        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("lotteryMode", "ticket")).status()).isEqualTo(409);
+
+        // 빙고 마감 후에는 인증 불가
+        assertThat(post("/api/verify/request", a, Map.of("missionId", lo.get(2))).status()).isEqualTo(409);
+
+        // 리허설 기록 초기화
+        assertThat(post("/api/admin/reset-game", admin, null).status()).isEqualTo(200);
+        JsonNode reset = get("/api/state", a).body();
+        assertThat(reset.at("/bingo/count").asInt()).isZero();
+        assertThat(reset.at("/bingo/locked").asBoolean()).isFalse();
+        assertThat(reset.at("/lottery/results").size()).isZero();
+    }
+
+    @Test
+    @Order(2)
+    void 관리자_참가자_미션_자리배치_저장과_검증() throws Exception {
+        String admin = admin();
+        JsonNode before = get("/api/admin/state", admin).body();
+
+        // 일괄 입력처럼 id 없이 보내도 이름+뒷번호가 같으면 기존 id 유지
+        List<Map<String, Object>> people = new ArrayList<>();
+        for (JsonNode p : before.get("participants")) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", null);
+            row.put("name", p.get("name").asString());
+            row.put("gender", p.get("gender").asString());
+            row.put("phone4", p.get("phone4").asString());
+            row.put("team", p.get("team").asInt());
+            people.add(row);
+        }
+        people.add(Map.of("name", "새참가자", "gender", "F", "phone4", "9999", "team", 1));
+        assertThat(call("PUT", "/api/admin/participants", admin, Map.of("participants", people)).status()).isEqualTo(200);
+        JsonNode afterP = get("/api/admin/state", admin).body().get("participants");
+        assertThat(afterP.size()).isEqualTo(31);
+        assertThat(afterP.get(0).get("id").asString()).isEqualTo(before.at("/participants/0/id").asString());
+        login("새참가자", "9999");
+
+        // 중복 참가자 거부
+        List<Map<String, Object>> dup = new ArrayList<>(people);
+        dup.add(Map.of("name", "새참가자", "gender", "F", "phone4", "9999", "team", 1));
+        assertThat(call("PUT", "/api/admin/participants", admin, Map.of("participants", dup)).status()).isEqualTo(400);
+
+        // 미션 추가: 기존 미션 id 유지
+        List<Map<String, Object>> missions = new ArrayList<>();
+        missions.add(Map.of("level", "상", "text", "새 미션"));
+        for (JsonNode m : before.get("missions")) {
+            missions.add(Map.of("id", m.get("id").asString(), "level", m.get("level").asString(), "text", m.get("text").asString()));
+        }
+        assertThat(call("PUT", "/api/admin/missions", admin, Map.of("missions", missions)).status()).isEqualTo(200);
+        JsonNode afterM = get("/api/admin/state", admin).body().get("missions");
+        assertThat(afterM.size()).isEqualTo(before.get("missions").size() + 1);
+        assertThat(afterM.get(1).get("id").asString()).isEqualTo(before.at("/missions/0/id").asString());
+        assertThat(call("PUT", "/api/admin/missions", admin,
+                Map.of("missions", List.of(Map.of("level", "최상", "text", "x")))).status()).isEqualTo(400);
+
+        // 자리 배치: 같은 팀 중복은 거부, 정상 배치는 저장
+        List<Map<String, Object>> rounds = new ArrayList<>();
+        for (JsonNode r : before.get("rounds")) {
+            List<Map<String, Integer>> tables = new ArrayList<>();
+            for (JsonNode t : r.get("tables")) tables.add(Map.of("men", t.get("men").asInt(), "women", t.get("women").asInt()));
+            rounds.add(Map.of("label", r.get("label").asString(), "time", r.get("time").asString(), "tables", tables));
+        }
+        Res ok = call("PUT", "/api/admin/rounds", admin, Map.of("teamCount", 5, "rounds", rounds.subList(0, 2)));
+        assertThat(ok.status()).isEqualTo(200);
+        assertThat(get("/api/admin/state", admin).body().get("rounds").size()).isEqualTo(2);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Integer>> firstTables = new ArrayList<>((List<Map<String, Integer>>) rounds.get(0).get("tables"));
+        firstTables.set(0, Map.of("men", firstTables.get(1).get("men"), "women", 1));
+        Res bad = call("PUT", "/api/admin/rounds", admin,
+                Map.of("teamCount", 5, "rounds", List.of(Map.of("label", "1라운드", "time", "", "tables", firstTables))));
+        assertThat(bad.status()).isEqualTo(400);
+        assertThat(bad.body().get("error").asString()).contains("두 번");
+    }
+}

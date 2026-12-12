@@ -1,0 +1,595 @@
+import { createApi, esc, toast, openModal, confirmDialog, icon, treeArt, LEVELS, LV_CLASS } from './common.js';
+import { startScanner, extractToken, cameraErrorMessage } from './scanner.js';
+
+const TOKEN_KEY = 'sp_token';
+const TAB_KEY = 'sp_tab';
+const PENDING_KEY = 'sp_pending_verify';
+const POLL_MS = 4000;
+const TABS = [
+  ['seat', icon.seat, '자리'],
+  ['bingo', icon.grid, '빙고'],
+  ['draw', icon.gift, '추첨'],
+];
+
+const root = document.getElementById('app');
+const api = createApi(TOKEN_KEY, () => {
+  stopPolling();
+  state = null;
+  renderLogin('다시 로그인해 주세요.');
+});
+
+let state = null;
+let stateKey = '';
+let tab = TABS.some(([k]) => k === localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : 'seat';
+let pollTimer = null;
+
+// 휴대폰 기본 카메라로 인증 QR을 찍으면 /v/<token> 으로 들어온다 → 로그인 후 자동 인증
+const deepLink = location.pathname.match(/^\/v\/([A-Za-z0-9_-]{6,64})\/?$/);
+if (deepLink) {
+  sessionStorage.setItem(PENDING_KEY, deepLink[1]);
+  history.replaceState(null, '', '/');
+}
+
+root.addEventListener('click', onClick);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state) refresh().catch(() => {});
+});
+boot();
+
+/* ───────────────────────── 흐름 ───────────────────────── */
+
+async function boot() {
+  if (!localStorage.getItem(TOKEN_KEY)) return renderLogin();
+  try {
+    await refresh(true);
+  } catch (e) {
+    if (e.status === 401) return undefined;
+    root.innerHTML = `<div class="center-screen"><p>${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">다시 시도</button></div>`;
+    return undefined;
+  }
+  startPolling();
+  return handlePendingVerify();
+}
+
+async function refresh(force = false) {
+  const next = await api('GET', '/api/state');
+  const key = JSON.stringify(next);
+  if (!force && key === stateKey && document.getElementById('view')) return;
+  state = next;
+  stateKey = key;
+  if (!document.getElementById('view')) renderShell();
+  renderView();
+}
+
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(() => {
+    if (!document.hidden) refresh().catch(() => {});
+  }, POLL_MS);
+}
+
+function stopPolling() {
+  clearInterval(pollTimer);
+  pollTimer = null;
+}
+
+async function logout() {
+  await api('POST', '/api/logout').catch(() => {});
+  localStorage.removeItem(TOKEN_KEY);
+  stopPolling();
+  state = null;
+  stateKey = '';
+  renderLogin();
+}
+
+async function handlePendingVerify() {
+  const token = sessionStorage.getItem(PENDING_KEY);
+  if (!token) return;
+  sessionStorage.removeItem(PENDING_KEY);
+  await confirmToken(token);
+}
+
+/* ───────────────────────── 화면 ───────────────────────── */
+
+async function renderLogin(message = '') {
+  const pending = sessionStorage.getItem(PENDING_KEY);
+  root.innerHTML = `
+    <div class="login">
+      <div class="login-art">${treeArt}</div>
+      <p class="eyebrow center" data-date>2026.12.19</p>
+      <h1 class="login-title" data-title>SOLO PARTY</h1>
+      <p class="lead center">${pending ? '로그인하면 QR 인증이 바로 이어서 진행돼요' : '이름과 휴대폰 뒷번호로 입장해 주세요'}</p>
+      <form class="login-form" novalidate>
+        <label class="field"><span>이름</span>
+          <input name="name" autocomplete="off" placeholder="홍길동" required>
+        </label>
+        <label class="field"><span>휴대폰 뒷번호 4자리</span>
+          <input name="phone4" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" autocomplete="off" required>
+        </label>
+        <p class="form-error">${esc(message)}</p>
+        <button class="btn primary block lg" type="submit">입장하기</button>
+      </form>
+    </div>`;
+
+  const form = root.querySelector('form');
+  const errorEl = form.querySelector('.form-error');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = form.name.value.trim();
+    const phone4 = form.phone4.value.trim();
+    if (!name || !/^\d{4}$/.test(phone4)) {
+      errorEl.textContent = '이름과 휴대폰 뒷번호 4자리를 입력해 주세요.';
+      return;
+    }
+    const btn = form.querySelector('button');
+    btn.disabled = true;
+    try {
+      const { token } = await api('POST', '/api/login', { name, phone4 });
+      localStorage.setItem(TOKEN_KEY, token);
+      root.innerHTML = '';
+      await refresh(true);
+      startPolling();
+      await handlePendingVerify();
+    } catch (err) {
+      errorEl.textContent = err.message;
+      btn.disabled = false;
+    }
+  });
+
+  try {
+    const info = await api('GET', '/api/public');
+    const t = root.querySelector('[data-title]');
+    if (t) t.textContent = info.title;
+    const d = root.querySelector('[data-date]');
+    if (d) d.textContent = info.date;
+  } catch {
+    /* 무시 */
+  }
+}
+
+function renderShell() {
+  root.innerHTML = `
+    <header class="appbar">
+      <div class="appbar-title"><span class="appbar-star" aria-hidden="true"></span><span data-brand></span></div>
+      <div class="appbar-actions">
+        <button class="icon-btn" data-action="scan" aria-label="인증해주기 (QR 스캔)">${icon.scan}</button>
+        <button class="name-btn" data-action="logout"><span data-myname></span>님</button>
+      </div>
+    </header>
+    <main id="view" class="view"></main>
+    <nav class="tabbar">
+      ${TABS.map(([k, ic, label]) => `<button data-action="tab" data-tab="${k}">${ic}<span>${label}</span></button>`).join('')}
+    </nav>`;
+}
+
+function renderView() {
+  if (!state) return;
+  root.querySelector('[data-brand]').textContent = state.party.title;
+  root.querySelector('[data-myname]').textContent = state.me.name;
+  root.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  const view = document.getElementById('view');
+  view.innerHTML = tab === 'seat' ? viewSeat(state) : tab === 'bingo' ? viewBingo(state) : viewDraw(state);
+}
+
+/* ── 자리 ── */
+
+function initial(name) {
+  return esc((name || '?').slice(1, 2) || name.slice(0, 1));
+}
+
+function personRow(p) {
+  const g = p.gender === 'M' ? 'men' : 'women';
+  return `<li class="person">
+    <span class="avatar ${g}">${initial(p.name)}</span>
+    <span class="person-name">${esc(p.name)}</span>
+    ${p.isMe ? '<span class="me-pill">나</span>' : ''}
+    <span class="person-sex">${p.gender === 'M' ? '남' : '여'}</span>
+  </li>`;
+}
+
+function namesLine(list, g) {
+  if (!list.length) return '<span class="muted">-</span>';
+  return list.map((p) => `<span class="${p.isMe ? 'me' : ''}"><i class="dot ${g}"></i>${esc(p.name)}</span>`).join('');
+}
+
+function viewSeat(s) {
+  const st = s.seating;
+  const teamCard = `
+    <section class="card">
+      <div class="card-head"><h2>함께 이동하는 팀</h2><span class="card-meta">${esc(st.teamLabel)}</span></div>
+      <p class="card-text">${st.teammates.length ? `${st.teammates.map(esc).join(', ')}님과 파티 내내 함께 자리를 옮겨요.` : '아직 팀이 정해지지 않았어요.'}</p>
+    </section>`;
+
+  if (!st.round) {
+    return `
+      <section class="hero">
+        <p class="eyebrow">자리 배치</p>
+        <h1>자리는 곧<br>공개돼요</h1>
+        <p class="lead">진행자의 안내를 기다려 주세요.</p>
+      </section>
+      ${teamCard}`;
+  }
+
+  const steps = Array.from({ length: st.roundCount }, (_, i) => {
+    const n = i + 1;
+    const cls = n === st.currentRound ? 'current' : n < st.currentRound ? 'done' : '';
+    return `<li class="${cls}">${n}라운드</li>`;
+  }).join('');
+
+  const roundTitle = `${esc(st.round.label)}${st.round.time ? ` · ${esc(st.round.time)}` : ''}`;
+  const mine = st.round.tables.find((t) => t.no === st.myTable);
+
+  const hero = mine
+    ? `<section class="hero">
+        <p class="eyebrow">${roundTitle}</p>
+        <h1>${esc(s.me.name)}님의 자리는<br><em>${mine.no}조</em>예요</h1>
+      </section>`
+    : `<section class="hero">
+        <p class="eyebrow">${roundTitle}</p>
+        <h1>아직 조가<br>배정되지 않았어요</h1>
+        <p class="lead">진행자에게 문의해 주세요.</p>
+      </section>`;
+
+  const myCard = mine
+    ? `<section class="card">
+        <div class="card-head"><h2>${mine.no}조 멤버</h2><span class="card-meta">${mine.men.length + mine.women.length}명</span></div>
+        <ul class="people">${[...mine.men, ...mine.women].map(personRow).join('')}</ul>
+      </section>`
+    : '';
+
+  const tables = st.round.tables
+    .map(
+      (t) => `<div class="table-tile ${t.no === st.myTable ? 'mine' : ''}">
+        <div class="table-tile-head"><b>${t.no}조</b>${t.no === st.myTable ? '<span class="me-pill">내 자리</span>' : ''}</div>
+        <div class="names">${namesLine(t.men, 'men')}</div>
+        <div class="names">${namesLine(t.women, 'women')}</div>
+      </div>`,
+    )
+    .join('');
+
+  const history = st.history.length
+    ? `<section class="card">
+        <div class="card-head"><h2>지난 라운드</h2></div>
+        <ul class="kv">${st.history
+          .map((h) => `<li><span>${esc(h.label)}${h.time ? ` <small>${esc(h.time)}</small>` : ''}</span><b>${h.table ? `${h.table}조` : '-'}</b></li>`)
+          .join('')}</ul>
+      </section>`
+    : '';
+
+  return `
+    ${hero}
+    <ol class="stepper">${steps}</ol>
+    ${myCard}
+    <section class="card">
+      <div class="card-head"><h2>전체 자리</h2><span class="card-meta"><i class="dot men"></i>남 <i class="dot women"></i>여</span></div>
+      <div class="tables">${tables}</div>
+    </section>
+    ${teamCard}
+    ${history}`;
+}
+
+/* ── 빙고 ── */
+
+function viewBingo(s) {
+  const b = s.bingo;
+  const marked = new Set(b.marked);
+  const lineCells = new Set(b.lines.flat());
+
+  const cells = b.layout
+    .map((lv, i) => {
+      const isMarked = marked.has(i);
+      const pickable = !b.locked && !isMarked && b.pending[lv] > 0;
+      const cls = ['cell', `lv-${LV_CLASS[lv]}`, isMarked && 'marked', lineCells.has(i) && 'in-line', pickable && 'pickable']
+        .filter(Boolean)
+        .join(' ');
+      return `<button class="${cls}" data-action="cell" data-cell="${i}" ${pickable ? '' : 'disabled'} aria-label="${lv} 칸${isMarked ? ' (지움)' : ''}">
+        <span class="cell-lv">${lv}</span>${isMarked ? `<span class="cell-mark">${icon.x}</span>` : ''}
+      </button>`;
+    })
+    .join('');
+
+  const notices = b.locked
+    ? `<div class="notice muted-notice">${icon.alert}<span>빙고가 마감되었어요. 더 이상 인증하거나 칸을 지울 수 없어요.</span></div>`
+    : LEVELS.filter((lv) => b.pending[lv] > 0)
+        .map(
+          (lv) => `<div class="notice lv-${LV_CLASS[lv]}">${icon.check}<span><b>${lv}</b> 미션 인증 완료! 반짝이는 <b>‘${lv}’</b> 칸${b.pending[lv] > 1 ? ` ${b.pending[lv]}개를` : ' 하나를'} 골라 주세요.</span></div>`,
+        )
+        .join('');
+
+  const sections = LEVELS.map((lv) => {
+    const ms = s.missions.filter((m) => m.level === lv);
+    if (!ms.length) return '';
+    const full = b.available[lv] <= 0;
+    return `<section class="card">
+      <div class="card-head"><h2><span class="lv-tag lv-${LV_CLASS[lv]}">${lv}</span>난이도 미션</h2>
+        <span class="card-meta">${full ? '남은 칸 없음' : `지울 수 있는 칸 ${b.available[lv]}개`}</span></div>
+      <ul class="rows">${ms.map((m) => missionRow(m, b.locked || full)).join('')}</ul>
+    </section>`;
+  }).join('');
+
+  return `
+    <section class="hero">
+      <p class="eyebrow">미션 빙고</p>
+      <h1>${b.count ? `<em>${b.count}빙고</em> 완성!` : '첫 빙고에<br>도전해 보세요'}</h1>
+      <p class="lead">${b.count ? `추첨권 ${b.count}장을 모았어요` : '미션을 하고 상대에게 인증받으면 같은 난이도 칸을 지울 수 있어요'}</p>
+    </section>
+    ${notices}
+    <section class="card board-card">
+      <div class="board">${cells}</div>
+      <div class="board-legend">
+        <span><i class="sw lv-hi"></i>상 1칸</span><span><i class="sw lv-mid"></i>중 4칸</span><span><i class="sw lv-lo"></i>하 4칸</span>
+      </div>
+    </section>
+    <div class="cta">
+      <button class="btn primary block lg" data-action="scan" ${b.locked ? 'disabled' : ''}>${icon.scan}인증해주기</button>
+      <p class="caption">상대가 미션을 했다면, 상대가 띄운 QR을 스캔해 주세요</p>
+    </div>
+    ${sections || '<section class="card"><p class="card-text">아직 등록된 미션이 없어요.</p></section>'}`;
+}
+
+function missionRow(m, disabled) {
+  if (m.done) {
+    return `<li class="row done">
+      <div class="row-main"><p class="row-title">${esc(m.text)}</p><p class="row-sub">${esc(m.verifierName)}님이 인증</p></div>
+      <span class="done-mark" aria-label="인증 완료">${icon.check}</span>
+    </li>`;
+  }
+  return `<li class="row">
+    <div class="row-main"><p class="row-title">${esc(m.text)}</p></div>
+    <button class="btn tinted sm" data-action="request" data-mission="${esc(m.id)}" ${disabled ? 'disabled' : ''}>인증받기</button>
+  </li>`;
+}
+
+/* ── 추첨 ── */
+
+function viewDraw(s) {
+  const l = s.lottery;
+  const pct = l.totalTickets ? Math.round((l.myTickets / l.totalTickets) * 1000) / 10 : 0;
+  const myWins = l.results.filter((r) => r.isMe);
+  const allRevealed = l.done && l.results.length === l.prizes.length;
+  const status = !l.started ? '추첨 전' : allRevealed ? '추첨 완료' : '추첨 중';
+
+  const prizes = [1, 2, 3]
+    .map((rank) => {
+      const count = l.prizes.filter((p) => p === rank).length;
+      if (!count) return '';
+      const winners = l.results.filter((r) => r.rank === rank);
+      const chips = Array.from({ length: count }, (_, i) => {
+        const w = winners[i];
+        return w ? `<span class="chip ${w.isMe ? 'me' : ''}">${esc(w.name)}</span>` : '<span class="chip empty">?</span>';
+      }).join('');
+      return `<li class="prize-row"><span class="rank-badge r${rank}">${rank}등</span><div class="chips">${chips}</div></li>`;
+    })
+    .join('');
+
+  const rule =
+    l.mode === 'ticket'
+      ? '뽑힌 추첨권은 다시 넣지 않아요. 남은 추첨권으로 또 당첨될 수 있어요.'
+      : '한 번 당첨된 사람은 다음 추첨에서 빠져요.';
+
+  return `
+    <section class="hero">
+      <p class="eyebrow">행운의 추첨</p>
+      <h1>내 추첨권<br><em>${l.myTickets}장</em></h1>
+      <p class="lead">${l.started ? '추첨 시작 시점의 빙고 개수로 확정됐어요' : `빙고 1줄마다 추첨권 1장이에요`}${l.totalTickets ? ` · 전체 ${l.totalTickets}장 중 ${pct}%` : ''}</p>
+    </section>
+    ${myWins.length ? `<section class="card win-card">
+      <p class="win-rank">${myWins.map((w) => `${w.rank}등`).join(' · ')} 당첨</p>
+      <h2>축하해요!</h2>
+      <p class="card-text">진행자에게 상품을 받아 가세요.</p>
+    </section>` : ''}
+    <section class="card">
+      <div class="card-head"><h2>당첨자</h2><span class="card-meta">${status}</span></div>
+      <ul class="prizes">${prizes}</ul>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>추첨 방법</h2></div>
+      <ul class="bullets">
+        <li>빙고 1줄 = 추첨권 1장 (최대 8장)</li>
+        <li>3등 3명 → 2등 2명 → 1등 1명 순서로 뽑아요</li>
+        <li>${rule}</li>
+      </ul>
+    </section>`;
+}
+
+/* ───────────────────────── 동작 ───────────────────────── */
+
+async function onClick(e) {
+  const el = e.target.closest('[data-action]');
+  if (!el || el.disabled) return;
+  const action = el.dataset.action;
+  if (action === 'tab') {
+    tab = el.dataset.tab;
+    localStorage.setItem(TAB_KEY, tab);
+    renderView();
+    window.scrollTo(0, 0);
+  } else if (action === 'logout') {
+    if (await confirmDialog('다음에 다시 들어올 때는 이름과 뒷번호를 다시 입력해야 해요.', { title: '로그아웃할까요?', okText: '로그아웃' })) logout();
+  } else if (action === 'scan') {
+    openScanner();
+  } else if (action === 'request') {
+    requestVerify(el.dataset.mission);
+  } else if (action === 'cell') {
+    pickCell(Number(el.dataset.cell));
+  }
+}
+
+async function pickCell(cell) {
+  const lv = state.bingo.layout[cell];
+  const ok = await confirmDialog('표시한 칸은 되돌릴 수 없어요.', { title: `이 ‘${lv}’ 칸을 지울까요?`, okText: '지우기' });
+  if (!ok) return;
+  try {
+    const r = await api('POST', '/api/bingo/mark', { cell });
+    await refresh(true);
+    if (r.newLines > 0) {
+      toast(`빙고! 지금 ${r.bingo}빙고예요`, 'party');
+      document.querySelector('.board')?.classList.add('celebrate');
+    } else {
+      toast('칸을 지웠어요');
+    }
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+function resultHtml(kind, title, body, actions) {
+  return `<div class="result">
+    <div class="result-icon ${kind}">${kind === 'ok' ? icon.check : kind === 'time' ? icon.clock : icon.alert}</div>
+    <h3 class="sheet-title">${title}</h3>
+    <p class="sheet-text">${body}</p>
+    ${actions}
+  </div>`;
+}
+
+/** 인증받기: QR을 띄우고 상대가 스캔할 때까지 기다린다. */
+async function requestVerify(missionId) {
+  const mission = state?.missions.find((m) => m.id === missionId);
+  if (!mission) return;
+  let data;
+  try {
+    data = await api('POST', '/api/verify/request', { missionId });
+  } catch (err) {
+    toast(err.message, 'error');
+    return;
+  }
+
+  const deadline = Date.now() + data.ttlMs;
+  let finished = false;
+  let pollT = null;
+  let tickT = null;
+  const stopTimers = () => {
+    clearTimeout(pollT);
+    clearInterval(tickT);
+  };
+
+  const m = openModal(
+    `<h3 class="sheet-title">인증 QR</h3>
+     <div class="mission-chip"><span class="lv-tag lv-${LV_CLASS[mission.level]}">${mission.level}</span>${esc(mission.text)}</div>
+     <div class="qr-box">${data.qrSvg}</div>
+     <p class="sheet-text">미션을 함께한 상대에게 <b>인증해주기</b>로<br>이 QR을 스캔해 달라고 하세요</p>
+     <p class="timer" data-timer></p>
+     <button class="btn secondary block" data-close>닫기</button>`,
+    {
+      dismissible: false,
+      onClose: () => {
+        stopTimers();
+        if (!finished) api('POST', '/api/verify/cancel', { token: data.token }).catch(() => {});
+      },
+    },
+  );
+
+  const timerEl = m.el.querySelector('[data-timer]');
+  const tick = () => {
+    const left = Math.max(0, deadline - Date.now());
+    const sec = Math.ceil(left / 1000);
+    if (timerEl.isConnected) timerEl.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} 남음`;
+    if (left <= 0) expired();
+  };
+
+  const poll = async () => {
+    try {
+      const r = await api('GET', `/api/verify/status/${encodeURIComponent(data.token)}`);
+      if (m.closed || finished) return;
+      if (r.status === 'done') return done(r);
+      if (r.status === 'expired' || r.status === 'invalid') return expired();
+    } catch {
+      /* 일시적인 네트워크 오류는 다음 폴링에서 재시도 */
+    }
+    if (!m.closed && !finished) pollT = setTimeout(poll, 1500);
+    return undefined;
+  };
+
+  function done(r) {
+    finished = true;
+    stopTimers();
+    m.setContent(
+      resultHtml('ok', '인증 완료',
+        `<b>${esc(r.verifierName || '상대방')}</b>님이 인증해 주셨어요.<br>빙고판에서 ‘${mission.level}’ 칸 하나를 골라 주세요.`,
+        '<button class="btn primary block" data-go-board>칸 고르러 가기</button>'),
+    );
+    m.el.querySelector('[data-go-board]').addEventListener('click', () => {
+      m.close();
+      tab = 'bingo';
+      localStorage.setItem(TAB_KEY, tab);
+      renderView();
+      document.querySelector('.board')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    refresh(true).catch(() => {});
+  }
+
+  function expired() {
+    if (finished) return;
+    finished = true;
+    stopTimers();
+    m.setContent(
+      resultHtml('time', 'QR 시간이 지났어요', 'QR을 다시 만들어 상대에게 보여 주세요.',
+        `<div class="btn-row"><button class="btn secondary" data-close>닫기</button><button class="btn primary" data-retry>다시 만들기</button></div>`),
+    );
+    m.el.querySelector('[data-retry]').addEventListener('click', () => {
+      m.close();
+      requestVerify(missionId);
+    });
+  }
+
+  tick();
+  tickT = setInterval(tick, 500);
+  pollT = setTimeout(poll, 1500);
+}
+
+/** 인증해주기: 카메라로 상대방의 QR을 스캔한다. */
+async function openScanner() {
+  if (state?.bingo.locked) {
+    toast('빙고가 마감되었어요.', 'error');
+    return;
+  }
+  let stop = null;
+  let handled = false;
+  const m = openModal(
+    `<h3 class="sheet-title">인증해주기</h3>
+     <p class="sheet-text">상대가 띄운 인증 QR을 비춰 주세요</p>
+     <div class="scan-box"><video playsinline muted></video><div class="scan-frame"></div></div>
+     <p class="scan-msg" data-msg>카메라를 켜는 중…</p>
+     <button class="btn secondary block" data-close>취소</button>`,
+    { onClose: () => stop?.() },
+  );
+  const msg = m.el.querySelector('[data-msg]');
+  try {
+    stop = await startScanner(m.el.querySelector('video'), (text) => {
+      if (handled) return true;
+      const token = extractToken(text);
+      if (!token) {
+        msg.textContent = '인증용 QR이 아니에요. 상대가 띄운 인증 QR을 비춰 주세요.';
+        return false;
+      }
+      handled = true;
+      confirmToken(token, m);
+      return true;
+    });
+    if (m.closed) stop();
+    else if (!handled) msg.textContent = 'QR을 네모 칸 안에 맞춰 주세요';
+  } catch (err) {
+    if (!m.closed) msg.innerHTML = cameraErrorMessage(err);
+  }
+}
+
+async function confirmToken(token, modal) {
+  const m = modal || openModal('');
+  m.setContent('<div class="result"><div class="spinner"></div><p class="sheet-text">인증하는 중…</p></div>');
+  try {
+    const r = await api('POST', '/api/verify/confirm', { token });
+    m.setContent(
+      resultHtml('ok', '인증했어요', `<b>${esc(r.requesterName)}</b>님의 미션을 인증했어요.`,
+        `<div class="mission-chip"><span class="lv-tag lv-${LV_CLASS[r.level]}">${esc(r.level)}</span>${esc(r.missionText)}</div>
+         <button class="btn primary block" data-close>확인</button>`),
+    );
+  } catch (err) {
+    m.setContent(
+      resultHtml('fail', '인증하지 못했어요', esc(err.message),
+        `<div class="btn-row"><button class="btn secondary" data-close>닫기</button><button class="btn primary" data-retry>다시 스캔</button></div>`),
+    );
+    m.el.querySelector('[data-retry]').addEventListener('click', () => {
+      m.close();
+      openScanner();
+    });
+  }
+}

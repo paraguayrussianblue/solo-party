@@ -1,0 +1,863 @@
+import { createApi, esc, toast, openModal, confirmDialog, sleep, fmtTime, treeArt, LEVELS, LV_CLASS, TEAM_LETTERS } from './common.js';
+
+const TOKEN_KEY = 'sp_admin_token';
+const TAB_KEY = 'sp_admin_tab';
+const POLL_MS = 5000;
+const TABS = [
+  ['run', '진행'],
+  ['people', '참가자'],
+  ['seats', '자리 배치'],
+  ['missions', '미션'],
+  ['bingo', '빙고 현황'],
+  ['draw', '추첨'],
+];
+const LIVE_TABS = new Set(['run', 'bingo', 'draw']);
+const BOARD_NEED = { 상: 1, 중: 4, 하: 4 };
+
+const root = document.getElementById('app');
+const api = createApi(TOKEN_KEY, () => {
+  stopPolling();
+  S = null;
+  renderLogin('세션이 만료되었어요. 다시 로그인해 주세요.');
+});
+
+let S = null; // 서버 상태
+let sKey = '';
+let tab = TABS.some(([k]) => k === sessionStorage.getItem(TAB_KEY)) ? sessionStorage.getItem(TAB_KEY) : 'run';
+let pollTimer = null;
+let animating = false;
+let entryQr = null;
+const openDetails = new Set();
+/** 저장 전 편집 내용. null 이면 서버 값을 그대로 보여 준다. */
+const drafts = { people: null, missions: null, seats: null };
+
+root.addEventListener('click', onClick);
+root.addEventListener('input', onInput);
+root.addEventListener('change', onChange);
+root.addEventListener(
+  'toggle',
+  (e) => {
+    const id = e.target.dataset?.detail;
+    if (!id) return;
+    if (e.target.open) openDetails.add(id);
+    else openDetails.delete(id);
+  },
+  true,
+);
+window.addEventListener('beforeunload', (e) => {
+  if (Object.values(drafts).some(Boolean)) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+boot();
+
+/* ───────────────────────── 흐름 ───────────────────────── */
+
+async function boot() {
+  if (!localStorage.getItem(TOKEN_KEY)) return renderLogin();
+  try {
+    await refresh(true);
+    startPolling();
+  } catch (e) {
+    if (e.status !== 401) root.innerHTML = `<div class="center-screen"><p>${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">다시 시도</button></div>`;
+  }
+  return undefined;
+}
+
+async function refresh(force = false) {
+  const next = await api('GET', '/api/admin/state');
+  const key = JSON.stringify(next);
+  if (!force && key === sKey) return;
+  S = next;
+  sKey = key;
+  if (!document.getElementById('view')) renderShell();
+  renderView();
+}
+
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(() => {
+    if (document.hidden || animating || !LIVE_TABS.has(tab) || document.querySelector('.modal-backdrop')) return;
+    if (document.activeElement?.matches('input, textarea, select')) return;
+    refresh().catch(() => {});
+  }, POLL_MS);
+}
+
+function stopPolling() {
+  clearInterval(pollTimer);
+  pollTimer = null;
+}
+
+function renderLogin(message = '') {
+  root.innerHTML = `
+    <div class="login">
+      <div class="login-art">${treeArt}</div>
+      <p class="eyebrow center">관리자</p>
+      <h1 class="login-title">SOLO PARTY</h1>
+      <form class="login-form">
+        <label class="field"><span>관리자 비밀번호</span><input name="password" type="password" autocomplete="current-password" required></label>
+        <p class="form-error">${esc(message)}</p>
+        <button class="btn primary block lg">로그인</button>
+      </form>
+    </div>`;
+  const form = root.querySelector('form');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const { token } = await api('POST', '/api/admin/login', { password: form.password.value });
+      localStorage.setItem(TOKEN_KEY, token);
+      root.innerHTML = '';
+      await refresh(true);
+      startPolling();
+    } catch (err) {
+      form.querySelector('.form-error').textContent = err.message;
+    }
+  });
+}
+
+function renderShell() {
+  root.innerHTML = `
+    <header class="appbar admin">
+      <div class="appbar-title"><span class="appbar-star" aria-hidden="true"></span><span data-brand></span><span class="appbar-sub">관리자</span></div>
+      <div class="appbar-actions">
+        <a class="btn secondary sm" href="/" target="_blank" rel="noopener">참가자 화면</a>
+        <button class="btn secondary sm" data-action="logout">로그아웃</button>
+      </div>
+    </header>
+    <nav class="admin-tabs" data-tabs></nav>
+    <main id="view" class="view admin-view"></main>`;
+}
+
+function renderNav() {
+  const nav = root.querySelector('[data-tabs]');
+  if (!nav) return;
+  nav.innerHTML = TABS.map(
+    ([k, label]) => `<button data-action="tab" data-tab="${k}" class="${k === tab ? 'active' : ''}">${label}${drafts[k] ? '<span class="dirty-dot" title="저장 안 됨"></span>' : ''}</button>`,
+  ).join('');
+}
+
+function renderView() {
+  if (!S) return;
+  root.querySelector('[data-brand]').textContent = S.settings.title;
+  renderNav();
+  const view = document.getElementById('view');
+  const render = { run: viewRun, people: viewPeople, seats: viewSeats, missions: viewMissions, bingo: viewBingo, draw: viewDraw }[tab];
+  view.innerHTML = render();
+  if (tab === 'run') fillEntryQr();
+}
+
+/* ───────────────────────── 진행 ───────────────────────── */
+
+function entryUrl() {
+  return S.publicUrl || location.origin;
+}
+
+function viewRun() {
+  const s = S.settings;
+  const st = S.stats;
+  const roundBtns = [0, ...S.rounds.map((_, i) => i + 1)]
+    .map((n) => {
+      const label = n === 0 ? '공개 전' : esc(S.rounds[n - 1].label);
+      return `<button class="btn ${n === s.currentRound ? 'primary' : 'secondary'}" data-action="set-round" data-round="${n}">${label}</button>`;
+    })
+    .join('');
+  const cur = s.currentRound ? S.rounds[s.currentRound - 1] : null;
+
+  return `
+    <section class="card">
+      <div class="card-title">현재 라운드 <span class="sub">참가자 화면에 바로 반영돼요</span></div>
+      <div class="now-round">${cur ? `${esc(cur.label)}${cur.time ? ` <small>${esc(cur.time)}</small>` : ''}` : '자리 공개 전'}</div>
+      <div class="btn-wrap">${roundBtns}</div>
+      <button class="btn primary block lg" data-action="next-round" ${s.currentRound >= S.rounds.length ? 'disabled' : ''}>다음 라운드로</button>
+    </section>
+
+    <section class="card">
+      <div class="card-title">빙고 <span class="sub">${s.bingoLocked ? '마감됨' : '진행 중'}</span></div>
+      <p class="hint">마감하면 참가자들이 더 이상 인증받거나 칸을 지울 수 없어요. 첫 추첨 때 자동으로 마감돼요.</p>
+      <button class="btn ${s.bingoLocked ? 'secondary' : 'danger'} block" data-action="toggle-lock">${s.bingoLocked ? '빙고 다시 열기' : '빙고 마감하기'}</button>
+    </section>
+
+    <section class="card">
+      <div class="card-title">현황</div>
+      <div class="stats">
+        <div><b>${st.participants}</b><span>참가자 (남 ${st.men} · 여 ${st.women})</span></div>
+        <div><b>${st.loggedIn}</b><span>로그인한 참가자</span></div>
+        <div><b>${st.verifications}</b><span>미션 인증</span></div>
+        <div><b>${st.totalBingo}</b><span>전체 빙고 = 추첨권</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">입장 QR <span class="sub">테이블·입구에 붙여 두세요</span></div>
+      <div class="entry-qr" data-entry-qr><div class="spinner"></div></div>
+      <p class="center mono">${esc(entryUrl())}</p>
+      <button class="btn secondary block" data-action="print-qr">입장 QR 인쇄</button>
+    </section>
+
+    <section class="card">
+      <div class="card-title">파티 정보</div>
+      <div class="form-grid">
+        <label>파티 이름<input id="set-title" value="${esc(s.title)}" maxlength="40"></label>
+        <label>날짜 표시<input id="set-date" value="${esc(s.date)}" maxlength="30"></label>
+      </div>
+      <button class="btn primary" data-action="save-info">저장</button>
+    </section>
+
+    <section class="card danger-zone">
+      <div class="card-title">리허설 기록 지우기</div>
+      <p class="hint">미리 테스트해 본 뒤 실제 파티 전에 누르세요. <b>미션 인증 · 빙고 · 추첨 기록</b>만 지우고, 참가자 · 미션 · 자리 배치는 그대로 둬요.</p>
+      <button class="btn danger" data-action="reset-game">게임 기록 초기화</button>
+    </section>
+
+    <section class="card">
+      <div class="card-title">추첨 테스트</div>
+      <p class="hint">모든 참가자의 빙고판을 <b>무작위로</b> 채워요. 지금까지의 인증 · 빙고 · 추첨 기록은 지워져요. 리허설 때만 쓰고, 끝나면 위의 <b>게임 기록 초기화</b>를 눌러 주세요.</p>
+      <button class="btn secondary" data-action="simulate-bingo">테스트용 빙고 무작위 채우기</button>
+    </section>`;
+}
+
+async function fillEntryQr() {
+  const box = root.querySelector('[data-entry-qr]');
+  if (!box) return;
+  try {
+    if (!entryQr || entryQr.url !== entryUrl()) {
+      const { svg } = await api('GET', `/api/admin/qr?text=${encodeURIComponent(entryUrl())}`);
+      entryQr = { url: entryUrl(), svg };
+    }
+    const target = root.querySelector('[data-entry-qr]');
+    if (target) target.innerHTML = entryQr.svg;
+  } catch (e) {
+    box.textContent = e.message;
+  }
+}
+
+function printEntryQr() {
+  if (!entryQr) return;
+  const w = window.open('', '_blank');
+  if (!w) {
+    toast('팝업이 차단되었어요. 팝업을 허용해 주세요.', 'error');
+    return;
+  }
+  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>입장 QR</title>
+    <style>body{font-family:'Pretendard',system-ui,sans-serif;text-align:center;padding:48px 24px;color:#222}
+    h1{font-size:44px;margin:0 0 8px;letter-spacing:2px}p{font-size:20px;margin:8px 0}
+    .qr svg{width:min(70vw,120mm);height:auto;margin:28px 0}.url{color:#666;font-size:15px}</style></head>
+    <body><h1>${esc(S.settings.title)}</h1><p>${esc(S.settings.date)}</p>
+    <div class="qr">${entryQr.svg}</div>
+    <p><b>QR을 찍고, 이름과 휴대폰 뒷번호 4자리로 입장하세요</b></p><p class="url">${esc(entryQr.url)}</p>
+    <script>window.onload=function(){window.print()}<\/script></body></html>`);
+  w.document.close();
+}
+
+/* ───────────────────────── 참가자 ───────────────────────── */
+
+function teamOptions(selected, n, allowEmpty = true) {
+  return (
+    (allowEmpty ? `<option value="" ${selected ? '' : 'selected'}>미배정</option>` : '') +
+    Array.from({ length: n }, (_, i) => `<option value="${i + 1}" ${selected === i + 1 ? 'selected' : ''}>${TEAM_LETTERS[i]}팀</option>`).join('')
+  );
+}
+
+function viewPeople() {
+  const list = drafts.people ?? S.participants;
+  const n = S.settings.teamCount;
+  const men = list.filter((p) => p.gender === 'M');
+  const women = list.filter((p) => p.gender === 'F');
+  const teamSummary = (arr, g) =>
+    Array.from({ length: n }, (_, i) => {
+      const c = arr.filter((p) => p.team === i + 1).length;
+      return `<span class="tag ${g} ${c === 3 ? '' : 'warn'}">${TEAM_LETTERS[i]}팀 ${c}명</span>`;
+    }).join('') + (arr.some((p) => !p.team || p.team > n) ? `<span class="tag warn">미배정 ${arr.filter((p) => !p.team || p.team > n).length}명</span>` : '');
+
+  const rows = list
+    .map(
+      (p, i) => `<tr>
+        <td class="num">${i + 1}</td>
+        <td><input data-list="people" data-i="${i}" data-f="name" value="${esc(p.name)}" maxlength="20" placeholder="이름"></td>
+        <td><select data-list="people" data-i="${i}" data-f="gender">
+          <option value="M" ${p.gender === 'M' ? 'selected' : ''}>남</option>
+          <option value="F" ${p.gender === 'F' ? 'selected' : ''}>여</option></select></td>
+        <td><input data-list="people" data-i="${i}" data-f="phone4" value="${esc(p.phone4)}" maxlength="4" inputmode="numeric" class="w-phone" placeholder="0000"></td>
+        <td><select data-list="people" data-i="${i}" data-f="team">${teamOptions(p.team, n)}</select></td>
+        <td><button class="btn sm secondary" data-action="row-del" data-list="people" data-i="${i}">삭제</button></td>
+      </tr>`,
+    )
+    .join('');
+
+  return `
+    ${editorBar('people')}
+    <section class="card">
+      <div class="card-title">참가자 <span class="sub">남 ${men.length}명 · 여 ${women.length}명</span></div>
+      <p class="hint">로그인은 <b>이름 + 휴대폰 뒷번호 4자리</b>로 해요. <b>팀</b>은 파티 내내 함께 움직이는 동성 3인 그룹이에요 (자리 배치 탭에서 팀 단위로 조를 정해요).</p>
+      <div class="team-summary"><div>남자 ${teamSummary(men, 'men')}</div><div>여자 ${teamSummary(women, 'women')}</div></div>
+      <div class="table-wrap"><table class="grid">
+        <thead><tr><th>#</th><th>이름</th><th>성별</th><th>뒷번호</th><th>팀</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="6" class="muted center">참가자가 없어요</td></tr>'}</tbody>
+      </table></div>
+      <button class="btn secondary" data-action="row-add" data-list="people">+ 참가자 추가</button>
+    </section>
+    <section class="card">
+      <details>
+        <summary>엑셀/구글시트에서 한 번에 붙여넣기</summary>
+        <p class="hint">한 줄에 한 명씩 <code>이름, 성별, 휴대폰번호, 팀</code> 순서로 넣어 주세요. 쉼표나 탭으로 구분하고, 휴대폰번호는 전체를 넣어도 뒷 4자리만 써요. 팀은 A~${TEAM_LETTERS[n - 1]} (또는 1~${n}).</p>
+        <textarea id="bulk-people" rows="8" placeholder="김민준, 남, 010-1234-5678, A&#10;김서연, 여, 2201, A"></textarea>
+        <div class="row left">
+          <button class="btn secondary" data-action="bulk" data-list="people" data-mode="replace">표 전체를 이 내용으로 바꾸기</button>
+          <button class="btn secondary" data-action="bulk" data-list="people" data-mode="append">표 아래에 추가</button>
+        </div>
+      </details>
+    </section>`;
+}
+
+function editorBar(list) {
+  const dirty = Boolean(drafts[list]);
+  return `<div class="editor-bar ${dirty ? 'dirty' : ''}">
+    <span>${dirty ? '저장하지 않은 변경 사항이 있어요' : '변경 사항 없음'}</span>
+    <div class="row">
+      <button class="btn secondary sm" data-action="revert" data-list="${list}" ${dirty ? '' : 'disabled'}>되돌리기</button>
+      <button class="btn primary sm" data-action="save" data-list="${list}" ${dirty ? '' : 'disabled'}>저장</button>
+    </div>
+  </div>`;
+}
+
+function parseTeam(raw) {
+  const v = String(raw || '').trim().toUpperCase().replace(/^(남자|여자|남|여)\s*/, '').replace(/팀$/, '').trim();
+  if (!v) return null;
+  if (/^\d+$/.test(v)) return Number(v);
+  const idx = TEAM_LETTERS.indexOf(v);
+  return idx >= 0 ? idx + 1 : null;
+}
+
+function parsePeople(text) {
+  const rows = [];
+  const errors = [];
+  text.split(/\r?\n/).forEach((line, idx) => {
+    if (!line.trim()) return;
+    const cols = line.split(/\t|,/).map((c) => c.trim());
+    if (idx === 0 && /이름/.test(cols[0])) return; // 머리글
+    const [name, g, phone, team] = cols;
+    const gender = /^(남|남자|m|male)$/i.test(g || '') ? 'M' : /^(여|여자|f|female)$/i.test(g || '') ? 'F' : null;
+    const phone4 = String(phone || '').replace(/\D/g, '').slice(-4);
+    if (!name || !gender || phone4.length !== 4) {
+      errors.push(`${idx + 1}번째 줄: ${line}`);
+      return;
+    }
+    rows.push({ id: null, name, gender, phone4, team: parseTeam(team) });
+  });
+  return { rows, errors };
+}
+
+/* ───────────────────────── 미션 ───────────────────────── */
+
+function viewMissions() {
+  const list = drafts.missions ?? S.missions;
+  const counts = Object.fromEntries(LEVELS.map((lv) => [lv, list.filter((m) => m.level === lv).length]));
+  const rows = list
+    .map(
+      (m, i) => `<tr>
+        <td class="num">${i + 1}</td>
+        <td><select data-list="missions" data-i="${i}" data-f="level">
+          ${LEVELS.map((lv) => `<option value="${lv}" ${m.level === lv ? 'selected' : ''}>${lv}</option>`).join('')}</select></td>
+        <td class="wide"><input data-list="missions" data-i="${i}" data-f="text" value="${esc(m.text)}" maxlength="200" placeholder="미션 내용"></td>
+        <td><button class="btn sm secondary" data-action="row-del" data-list="missions" data-i="${i}">삭제</button></td>
+      </tr>`,
+    )
+    .join('');
+
+  return `
+    ${editorBar('missions')}
+    <section class="card">
+      <div class="card-title">미션 목록</div>
+      <p class="hint">빙고판은 <b>상 1칸 · 중 4칸 · 하 4칸</b>이에요. 같은 미션은 한 사람이 한 번만 인증받을 수 있어서, 난이도별 미션 수가 칸 수보다 많아야 빙고판을 다 채울 수 있어요.</p>
+      <div class="team-summary">${LEVELS.map(
+        (lv) => `<span class="lv-badge lv-${LV_CLASS[lv]}">${lv}</span> ${counts[lv]}개${counts[lv] < BOARD_NEED[lv] ? ` <span class="tag warn">최소 ${BOARD_NEED[lv]}개 필요</span>` : ''}`,
+      ).join(' &nbsp; ')}</div>
+      <div class="table-wrap"><table class="grid">
+        <thead><tr><th>#</th><th>난이도</th><th>미션</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="4" class="muted center">미션이 없어요</td></tr>'}</tbody>
+      </table></div>
+      <button class="btn secondary" data-action="row-add" data-list="missions">+ 미션 추가</button>
+    </section>
+    <section class="card">
+      <details>
+        <summary>한 번에 붙여넣기</summary>
+        <p class="hint">한 줄에 하나씩 <code>난이도, 미션 내용</code> (예: <code>중, 상대방과 셀카 찍기</code>)</p>
+        <textarea id="bulk-missions" rows="8" placeholder="하, 상대방과 하이파이브 하기&#10;중, 상대방과 셀카 찍기&#10;상, 상대방에게 노래 한 소절 불러주기"></textarea>
+        <div class="row left">
+          <button class="btn secondary" data-action="bulk" data-list="missions" data-mode="replace">표 전체를 이 내용으로 바꾸기</button>
+          <button class="btn secondary" data-action="bulk" data-list="missions" data-mode="append">표 아래에 추가</button>
+        </div>
+      </details>
+    </section>`;
+}
+
+function parseMissions(text) {
+  const rows = [];
+  const errors = [];
+  text.split(/\r?\n/).forEach((line, idx) => {
+    if (!line.trim()) return;
+    const m = line.match(/^\s*([상중하])\s*[,\t]\s*(.+?)\s*$/);
+    if (!m) {
+      if (idx === 0 && /난이도/.test(line)) return;
+      errors.push(`${idx + 1}번째 줄: ${line}`);
+      return;
+    }
+    rows.push({ id: null, level: m[1], text: m[2] });
+  });
+  return { rows, errors };
+}
+
+/* ───────────────────────── 자리 배치 ───────────────────────── */
+
+function rotationTables(n, r) {
+  return Array.from({ length: n }, (_, t) => ({ men: ((((t - r) % n) + n) % n) + 1, women: t + 1 }));
+}
+
+function seatsData() {
+  return drafts.seats ?? { teamCount: S.settings.teamCount, rounds: S.rounds };
+}
+
+function viewSeats() {
+  const d = seatsData();
+  const n = d.teamCount;
+  const people = S.participants;
+  const names = (g, t) => people.filter((p) => p.gender === g && p.team === t).map((p) => esc(p.name)).join(', ') || '<span class="muted">-</span>';
+  const unassigned = people.filter((p) => !p.team || p.team > n);
+
+  const teams = Array.from(
+    { length: n },
+    (_, i) => `<tr><td class="num">${TEAM_LETTERS[i]}팀</td><td>${names('M', i + 1)}</td><td>${names('F', i + 1)}</td></tr>`,
+  ).join('');
+
+  const rounds = d.rounds
+    .map((r, ri) => {
+      const dup = (key) => {
+        const c = {};
+        r.tables.forEach((t) => {
+          c[t[key]] = (c[t[key]] || 0) + 1;
+        });
+        return new Set(Object.keys(c).filter((k) => c[k] > 1).map(Number));
+      };
+      const dupM = dup('men');
+      const dupW = dup('women');
+      const rows = r.tables
+        .map(
+          (t, ti) => `<tr>
+            <td class="num">${ti + 1}조</td>
+            <td><select class="${dupM.has(t.men) ? 'bad' : ''}" data-list="seats" data-r="${ri}" data-t="${ti}" data-f="men">${teamOptions(t.men, n, false)}</select>
+              <div class="mini-names">${names('M', t.men)}</div></td>
+            <td><select class="${dupW.has(t.women) ? 'bad' : ''}" data-list="seats" data-r="${ri}" data-t="${ti}" data-f="women">${teamOptions(t.women, n, false)}</select>
+              <div class="mini-names">${names('F', t.women)}</div></td>
+          </tr>`,
+        )
+        .join('');
+      const isCurrent = !drafts.seats && S.settings.currentRound === ri + 1;
+      return `<section class="card round-card">
+        <div class="round-head">
+          <input data-list="seats" data-r="${ri}" data-f="label" value="${esc(r.label)}" maxlength="20" class="w-label">
+          <input data-list="seats" data-r="${ri}" data-f="time" value="${esc(r.time)}" maxlength="30" placeholder="시간 (선택, 예: 19:00 ~ 19:40)">
+          ${isCurrent ? '<span class="tag now">진행 중</span>' : ''}
+          <button class="btn sm secondary" data-action="round-del" data-r="${ri}" ${d.rounds.length <= 1 ? 'disabled' : ''}>삭제</button>
+        </div>
+        ${dupM.size || dupW.size ? '<p class="form-error">같은 팀이 두 조에 배치되었어요. 빨간 칸을 고쳐 주세요.</p>' : ''}
+        <div class="table-wrap"><table class="grid seats">
+          <thead><tr><th>조</th><th>남자팀</th><th>여자팀</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table></div>
+      </section>`;
+    })
+    .join('');
+
+  return `
+    ${editorBar('seats')}
+    <section class="card">
+      <div class="card-title">팀 구성 <span class="sub">참가자 탭에서 바꿀 수 있어요</span></div>
+      ${unassigned.length ? `<p class="form-error">팀이 없는 참가자: ${unassigned.map((p) => esc(p.name)).join(', ')}</p>` : ''}
+      <div class="table-wrap"><table class="grid"><thead><tr><th>팀</th><th>남자</th><th>여자</th></tr></thead><tbody>${teams}</tbody></table></div>
+    </section>
+    <section class="card">
+      <div class="card-title">자동 순환 배치</div>
+      <p class="hint">여자팀은 같은 조에 머물고, 남자팀이 라운드마다 다음 조로 한 칸씩 이동하는 배치를 만들어요. 만든 뒤 아래에서 조마다 직접 바꿀 수 있어요.</p>
+      <div class="form-grid">
+        <label>조 개수<input id="gen-teams" type="number" min="1" max="${TEAM_LETTERS.length}" value="${n}"></label>
+        <label>라운드 수<input id="gen-rounds" type="number" min="1" max="20" value="${d.rounds.length || 3}"></label>
+      </div>
+      <button class="btn secondary" data-action="generate">순환 배치 만들기</button>
+    </section>
+    ${rounds}
+    <button class="btn secondary block" data-action="round-add">+ 라운드 추가</button>`;
+}
+
+/* ───────────────────────── 빙고 현황 ───────────────────────── */
+
+function miniBoard(marked) {
+  const set = new Set(marked);
+  return `<span class="mini-board">${S.board
+    .map((lv, i) => `<i class="lv-${LV_CLASS[lv]} ${set.has(i) ? 'on' : ''}"></i>`)
+    .join('')}</span>`;
+}
+
+function viewBingo() {
+  const rows = S.bingo
+    .map((b, i) => {
+      const pending = LEVELS.reduce((sum, lv) => sum + b.pending[lv], 0);
+      const vers = b.verifications.length
+        ? b.verifications
+            .map(
+              (v) => `<div class="ver">
+                <span class="lv-badge lv-${LV_CLASS[v.level]}">${v.level}</span>
+                <div class="ver-body"><div>${esc(v.missionText)}</div>
+                  <div class="sub">인증: ${esc(v.verifierName)} · ${fmtTime(v.at)} · ${v.cell === null ? '칸 고르기 전' : `${v.cell + 1}번 칸`}</div></div>
+                <button class="btn sm secondary" data-action="ver-del" data-id="${esc(v.id)}">삭제</button>
+              </div>`,
+            )
+            .join('')
+        : '<p class="muted">인증 기록이 없어요.</p>';
+      return `<details class="card bingo-row" data-detail="${esc(b.id)}" ${openDetails.has(b.id) ? 'open' : ''}>
+        <summary>
+          <span class="rank">${i + 1}</span>
+          <span class="name">${esc(b.name)} <span class="dot ${b.gender === 'M' ? 'men' : 'women'}"></span></span>
+          ${miniBoard(b.marked)}
+          <span class="stat"><b>${b.count}</b>빙고</span>
+          <span class="stat muted">✕${b.marked.length}${pending ? ` · 대기${pending}` : ''}</span>
+        </summary>
+        <div class="ver-list">${vers}</div>
+      </details>`;
+    })
+    .join('');
+  return `
+    <p class="hint">참가자를 누르면 인증 기록을 볼 수 있어요. 잘못된 인증은 삭제하면 해당 칸도 함께 지워져요.</p>
+    ${rows || '<section class="card"><p class="muted">참가자가 없어요.</p></section>'}`;
+}
+
+/* ───────────────────────── 추첨 ───────────────────────── */
+
+function viewDraw() {
+  const L = S.lottery;
+  const order = S.prizes;
+  const next = L.nextRank;
+  const nthOfRank = next ? order.slice(0, L.draws.length).filter((r) => r === next).length + 1 : 0;
+  const totalOfRank = next ? order.filter((r) => r === next).length : 0;
+  const last = L.draws[L.draws.length - 1];
+  const totalTickets = L.pool.reduce((sum, e) => sum + e.tickets, 0);
+  const remainTickets = L.pool.reduce((sum, e) => sum + e.remaining, 0);
+  const noTickets = !L.done && remainTickets === 0;
+  const drawLabel = L.done ? '추첨 완료' : noTickets ? '남은 추첨권 없음' : `${next}등 추첨하기`;
+
+  const results = [1, 2, 3]
+    .map((rank) => {
+      const count = order.filter((r) => r === rank).length;
+      const winners = L.draws.filter((d) => d.rank === rank);
+      const slots = Array.from({ length: count }, (_, i) => (winners[i] ? `<li>${esc(winners[i].name)}</li>` : '<li class="empty">?</li>')).join('');
+      return `<div class="prize prize-${rank}"><div class="prize-rank">${rank}등</div><ul>${slots}</ul></div>`;
+    })
+    .join('');
+
+  const pool = L.pool
+    .filter((e) => e.tickets > 0)
+    .map(
+      (e) => `<tr class="${e.remaining === 0 && L.started ? 'out' : ''}">
+        <td>${esc(e.name)} <span class="dot ${e.gender === 'M' ? 'men' : 'women'}"></span></td>
+        <td class="num">${e.tickets}장</td>
+        <td class="num">${L.started ? `${e.remaining}장` : '-'}</td>
+        <td class="num">${remainTickets && e.remaining ? `${Math.round((e.remaining / remainTickets) * 1000) / 10}%` : '-'}</td>
+      </tr>`,
+    )
+    .join('');
+
+  return `
+    <section class="stage" id="stage">
+      <div class="stage-title">${esc(S.settings.title)} · 행운의 추첨</div>
+      <div class="stage-next">${L.done ? '모든 추첨이 끝났어요' : `${next}등 추첨 <small>(${nthOfRank}/${totalOfRank})</small>`}</div>
+      <div class="roller ${last ? 'reveal' : ''}" id="roller">${last ? `<span class="roller-rank">${last.rank}등</span><span class="roller-name">${esc(last.name)}</span>` : '?'}</div>
+      <button class="btn primary lg" data-action="draw" ${L.done || noTickets || animating ? 'disabled' : ''}>${drawLabel}</button>
+      ${noTickets ? `<p class="hint">${L.started ? '추첨권이 남은 사람이 없어 더 뽑을 수 없어요.' : '빙고를 1개 이상 만든 사람이 없어 아직 추첨할 수 없어요.'}</p>` : ''}
+      <div class="prizes stage-prizes">${results}</div>
+      <button class="btn secondary sm" data-action="fullscreen">전체 화면</button>
+    </section>
+
+    <section class="card">
+      <div class="card-title">추첨 방식</div>
+      <label class="radio"><input type="radio" name="lottery-mode" value="person" ${L.mode === 'person' ? 'checked' : ''} ${L.started ? 'disabled' : ''}>
+        <span><b>1인 1회 당첨</b> — 당첨되면 그 사람의 남은 추첨권을 모두 빼요.</span></label>
+      <label class="radio"><input type="radio" name="lottery-mode" value="ticket" ${L.mode === 'ticket' ? 'checked' : ''} ${L.started ? 'disabled' : ''}>
+        <span><b>추첨권 단위</b> — 뽑힌 추첨권 1장만 빼요. 남은 추첨권으로 또 당첨될 수 있어요.</span></label>
+      <p class="hint">${L.started ? '추첨이 시작되어 방식을 바꿀 수 없어요.' : '첫 추첨을 하는 순간 빙고가 마감되고, 그때의 빙고 개수로 추첨권이 확정돼요.'}</p>
+    </section>
+
+    <section class="card">
+      <div class="card-title">추첨권 현황 <span class="sub">${L.started ? `확정 ${totalTickets}장 · 남은 ${remainTickets}장` : `현재 ${totalTickets}장 (미확정)`}</span></div>
+      <div class="table-wrap"><table class="grid">
+        <thead><tr><th>이름</th><th>추첨권</th><th>남은</th><th>다음 확률</th></tr></thead>
+        <tbody>${pool || '<tr><td colspan="4" class="muted center">추첨권을 가진 참가자가 없어요 (빙고 0개)</td></tr>'}</tbody>
+      </table></div>
+      ${L.started ? '<button class="btn danger" data-action="reset-lottery">추첨 다시 하기 (결과 초기화)</button>' : ''}
+    </section>`;
+}
+
+async function doDraw() {
+  if (animating) return;
+  if (!S.lottery.started) {
+    const ok = await confirmDialog('첫 추첨을 시작하면 빙고가 마감되고, 지금의 빙고 개수로 추첨권이 확정돼요.\n시작할까요?', { okText: '추첨 시작' });
+    if (!ok) return;
+  }
+  animating = true;
+  root.querySelector('[data-action="draw"]')?.setAttribute('disabled', '');
+  let res;
+  try {
+    res = await api('POST', '/api/admin/lottery/draw');
+  } catch (err) {
+    animating = false;
+    renderView();
+    toast(err.message, 'error');
+    return;
+  }
+  const roller = document.getElementById('roller');
+  if (roller) {
+    await spin(roller, res.candidates, Math.max(1500, res.revealInMs - 300));
+    roller.innerHTML = `<span class="roller-rank">${res.draw.rank}등</span><span class="roller-name">${esc(res.draw.name)}</span>`;
+    roller.classList.add('reveal');
+    await sleep(1500);
+  }
+  animating = false;
+  await refresh(true).catch(() => {});
+}
+
+async function spin(el, names, ms) {
+  const end = performance.now() + ms;
+  let delay = 50;
+  el.classList.remove('reveal');
+  el.classList.add('spinning');
+  while (performance.now() < end && el.isConnected) {
+    el.textContent = names[Math.floor(Math.random() * names.length)] || '?';
+    await sleep(delay);
+    delay = end - performance.now() < 1400 ? Math.min(delay * 1.25, 320) : 50;
+  }
+  el.classList.remove('spinning');
+}
+
+/* ───────────────────────── 이벤트 ───────────────────────── */
+
+function ensureDraft(list) {
+  if (!drafts[list]) {
+    const src = list === 'people' ? S.participants : list === 'missions' ? S.missions : { teamCount: S.settings.teamCount, rounds: S.rounds };
+    drafts[list] = structuredClone(src);
+  }
+  return drafts[list];
+}
+
+function onInput(e) {
+  const el = e.target;
+  const list = el.dataset.list;
+  if (!list) return;
+  const f = el.dataset.f;
+  const d = ensureDraft(list);
+  if (list === 'seats') {
+    const round = d.rounds[Number(el.dataset.r)];
+    if (f === 'label' || f === 'time') round[f] = el.value;
+    else round.tables[Number(el.dataset.t)][f] = Number(el.value);
+  } else {
+    const row = d[Number(el.dataset.i)];
+    row[f] = f === 'team' ? (el.value ? Number(el.value) : null) : el.value;
+  }
+  if (el.tagName === 'SELECT') renderView();
+  else {
+    renderNav();
+    const bar = root.querySelector('.editor-bar');
+    if (bar && !bar.classList.contains('dirty')) bar.outerHTML = editorBar(list);
+  }
+}
+
+async function onChange(e) {
+  if (e.target.name === 'lottery-mode') {
+    try {
+      await api('PUT', '/api/admin/settings', { lotteryMode: e.target.value });
+      toast('추첨 방식을 바꿨어요');
+      await refresh(true);
+    } catch (err) {
+      toast(err.message, 'error');
+      renderView();
+    }
+  }
+}
+
+async function onClick(e) {
+  const el = e.target.closest('[data-action]');
+  if (!el || el.disabled) return;
+  const a = el.dataset.action;
+  const list = el.dataset.list;
+  try {
+    switch (a) {
+      case 'tab':
+        tab = el.dataset.tab;
+        sessionStorage.setItem(TAB_KEY, tab);
+        renderView();
+        window.scrollTo(0, 0);
+        refresh().catch(() => {});
+        break;
+      case 'logout':
+        if (!(await confirmDialog('로그아웃할까요?'))) return;
+        await api('POST', '/api/admin/logout').catch(() => {});
+        localStorage.removeItem(TOKEN_KEY);
+        stopPolling();
+        renderLogin();
+        break;
+      case 'set-round':
+        await setSettings({ currentRound: Number(el.dataset.round) });
+        break;
+      case 'next-round': {
+        const nextRound = S.settings.currentRound + 1;
+        const label = S.rounds[nextRound - 1]?.label;
+        if (await confirmDialog(`${label}(으)로 넘어갈까요?\n참가자 화면에 새 자리가 바로 표시돼요.`, { okText: '넘어가기' })) {
+          await setSettings({ currentRound: nextRound });
+        }
+        break;
+      }
+      case 'toggle-lock': {
+        const lock = !S.settings.bingoLocked;
+        if (await confirmDialog(lock ? '빙고를 마감할까요?\n더 이상 인증하거나 칸을 지울 수 없어요.' : '빙고를 다시 열까요?', { danger: lock })) {
+          await setSettings({ bingoLocked: lock });
+        }
+        break;
+      }
+      case 'save-info':
+        await setSettings({ title: root.querySelector('#set-title').value, date: root.querySelector('#set-date').value });
+        toast('저장했어요');
+        break;
+      case 'print-qr':
+        printEntryQr();
+        break;
+      case 'simulate-bingo':
+        if (await confirmDialog('모든 참가자의 빙고판을 무작위로 채울까요?\n지금까지의 인증 · 빙고 · 추첨 기록은 지워져요.', { title: '추첨 테스트', okText: '채우기' })) {
+          const r = await api('POST', '/api/admin/simulate-bingo');
+          toast(`${r.withBingo}명이 빙고를 만들었어요 · 추첨권 ${r.totalTickets}장`);
+          await refresh(true);
+        }
+        break;
+      case 'reset-game':
+        if (await confirmDialog('모든 미션 인증 · 빙고 · 추첨 기록을 지울까요?\n되돌릴 수 없어요.', { okText: '초기화', danger: true })) {
+          await api('POST', '/api/admin/reset-game');
+          toast('게임 기록을 초기화했어요');
+          await refresh(true);
+        }
+        break;
+      case 'row-add':
+        ensureDraft(list).push(list === 'people' ? { id: null, name: '', gender: 'M', phone4: '', team: null } : { id: null, level: '하', text: '' });
+        renderView();
+        root.querySelector(`tbody tr:last-child input`)?.focus();
+        break;
+      case 'row-del':
+        ensureDraft(list).splice(Number(el.dataset.i), 1);
+        renderView();
+        break;
+      case 'bulk':
+        applyBulk(list, el.dataset.mode);
+        break;
+      case 'revert':
+        drafts[list] = null;
+        renderView();
+        break;
+      case 'save':
+        await saveDraft(list);
+        break;
+      case 'generate':
+        await generateSeats();
+        break;
+      case 'round-add': {
+        const d = ensureDraft('seats');
+        d.rounds.push({ label: `${d.rounds.length + 1}라운드`, time: '', tables: rotationTables(d.teamCount, d.rounds.length) });
+        renderView();
+        break;
+      }
+      case 'round-del': {
+        const d = ensureDraft('seats');
+        const r = d.rounds[Number(el.dataset.r)];
+        if (await confirmDialog(`${r.label}을(를) 삭제할까요?`, { danger: true, okText: '삭제' })) {
+          d.rounds.splice(Number(el.dataset.r), 1);
+          renderView();
+        }
+        break;
+      }
+      case 'ver-del':
+        if (await confirmDialog('이 인증 기록을 삭제할까요?\n이 인증으로 지운 칸도 다시 비워져요.', { danger: true, okText: '삭제' })) {
+          await api('DELETE', `/api/admin/verifications/${encodeURIComponent(el.dataset.id)}`);
+          toast('삭제했어요');
+          await refresh(true);
+        }
+        break;
+      case 'draw':
+        await doDraw();
+        break;
+      case 'reset-lottery':
+        if (await confirmDialog('추첨 결과를 모두 지우고 처음부터 다시 할까요?\n(빙고 마감 상태는 그대로예요)', { danger: true, okText: '다시 하기' })) {
+          await api('POST', '/api/admin/lottery/reset');
+          await refresh(true);
+        }
+        break;
+      case 'fullscreen': {
+        const stage = document.getElementById('stage');
+        if (document.fullscreenElement) document.exitFullscreen();
+        else (stage.requestFullscreen || stage.webkitRequestFullscreen)?.call(stage);
+        break;
+      }
+      default:
+        break;
+    }
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function setSettings(patch) {
+  await api('PUT', '/api/admin/settings', patch);
+  await refresh(true);
+}
+
+function applyBulk(list, mode) {
+  const textarea = root.querySelector(`#bulk-${list}`);
+  const { rows, errors } = list === 'people' ? parsePeople(textarea.value) : parseMissions(textarea.value);
+  if (errors.length) {
+    openModal(`<h3 class="sheet-title">형식을 확인해 주세요</h3><ul class="error-list">${errors.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><button class="btn primary block" data-close>확인</button>`);
+    return;
+  }
+  if (!rows.length) {
+    toast('붙여넣은 내용이 없어요', 'error');
+    return;
+  }
+  const d = ensureDraft(list);
+  if (mode === 'replace') d.splice(0, d.length, ...rows);
+  else d.push(...rows);
+  renderView();
+  toast(`${rows.length}줄을 표에 반영했어요. ‘저장’을 눌러야 적용돼요.`);
+}
+
+async function saveDraft(list) {
+  const d = drafts[list];
+  if (!d) return;
+  if (list === 'people') await api('PUT', '/api/admin/participants', { participants: d });
+  else if (list === 'missions') await api('PUT', '/api/admin/missions', { missions: d });
+  else await api('PUT', '/api/admin/rounds', d);
+  drafts[list] = null;
+  toast('저장했어요');
+  await refresh(true);
+}
+
+async function generateSeats() {
+  const n = Number(root.querySelector('#gen-teams').value);
+  const count = Number(root.querySelector('#gen-rounds').value);
+  if (!Number.isInteger(n) || n < 1 || n > TEAM_LETTERS.length) throw new Error(`조 개수는 1~${TEAM_LETTERS.length} 사이로 입력해 주세요.`);
+  if (!Number.isInteger(count) || count < 1 || count > 20) throw new Error('라운드 수는 1~20 사이로 입력해 주세요.');
+  if (count > n) toast('라운드 수가 조 개수보다 많으면 같은 팀끼리 다시 만나게 돼요.');
+  if (!(await confirmDialog('지금 자리 배치를 순환 배치로 덮어쓸까요?\n(‘저장’을 눌러야 적용돼요)', { okText: '만들기' }))) return;
+  const prev = seatsData().rounds;
+  drafts.seats = {
+    teamCount: n,
+    rounds: Array.from({ length: count }, (_, r) => ({
+      label: prev[r]?.label || `${r + 1}라운드`,
+      time: prev[r]?.time || '',
+      tables: rotationTables(n, r),
+    })),
+  };
+  renderView();
+}
