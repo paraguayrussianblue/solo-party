@@ -93,6 +93,9 @@ function stopPolling() {
 async function logout() {
   await api('POST', '/api/logout').catch(() => {});
   localStorage.removeItem(TOKEN_KEY);
+  // 다음 사람은 기본(모두 접힘) 상태로 시작
+  Object.keys(fold).forEach((k) => delete fold[k]);
+  sessionStorage.removeItem(FOLD_KEY);
   stopPolling();
   state = null;
   stateKey = '';
@@ -365,8 +368,8 @@ function viewBingo(s) {
     const ms = s.missions.filter((m) => m.level === lv);
     if (!ms.length) return '';
     const full = b.available[lv] <= 0;
-    // 기본: 더 지울 칸이 남은 난이도만 펼침. 사용자가 접거나 펴면 그 상태를 유지한다.
-    const open = fold[lv] ?? (!b.locked && !full);
+    // 기본은 접힘. 사용자가 펴면 그 상태를 유지한다.
+    const open = fold[lv] ?? false;
     const todo = ms.filter((m) => !m.done);
     const done = ms.filter((m) => m.done);
     const doneOpen = fold[`done:${lv}`] ?? false;
@@ -379,7 +382,7 @@ function viewBingo(s) {
     return `<section class="card fold-card ${open ? 'open' : ''}">
       <button class="card-head fold-head" data-action="fold" data-fold="${lv}" aria-expanded="${open}">
         <h2><span class="lv-tag lv-${LV_CLASS[lv]}">${lv}</span>난이도 미션 <small class="fold-count">${done.length}/${ms.length}</small></h2>
-        <span class="card-meta">${full ? '남은 칸 없음' : `지울 수 있는 칸 ${b.available[lv]}개`}<span class="fold-chev ${open ? 'open' : ''}">${icon.chevron}</span></span>
+        <span class="card-meta">${open ? '접기' : '펼쳐보기'}<span class="fold-chev ${open ? 'open' : ''}">${icon.chevron}</span></span>
       </button>
       ${body}
     </section>`;
