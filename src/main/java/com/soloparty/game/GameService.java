@@ -201,14 +201,26 @@ public class GameService {
     /** 인증받기: 상대가 스캔했는지 확인 (요청자가 1.5초마다 호출) */
     public Views.VerifyStatus verificationStatus(Participant me, String token) {
         Challenge c = challenges.get(token);
-        if (c == null || !c.participantId().equals(me.getId())) return new Views.VerifyStatus("invalid", null);
+        if (c == null || !c.participantId().equals(me.getId())) return new Views.VerifyStatus("invalid", null, null, null);
         if (c.status() == ChallengeStore.Status.PENDING && c.isExpired(now())) {
-            return new Views.VerifyStatus("expired", null);
+            return new Views.VerifyStatus("expired", null, null, null);
         }
-        if (c.status() == ChallengeStore.Status.PENDING) return new Views.VerifyStatus("pending", null);
-        String status = c.status() == ChallengeStore.Status.SAME_GENDER ? "same_gender" : "done";
+        if (c.status() == ChallengeStore.Status.PENDING) return new Views.VerifyStatus("pending", null, null, null);
         String verifierName = atomically(() -> participantRepo.findById(c.verifierId()).map(Participant::getName).orElse(null));
-        return new Views.VerifyStatus(status, verifierName);
+        if (c.status() == ChallengeStore.Status.FAILED) {
+            return new Views.VerifyStatus("failed", verifierName, c.failCode(), c.failMessage());
+        }
+        return new Views.VerifyStatus("done", verifierName, null, null);
+    }
+
+    /**
+     * 스캔은 됐지만 인증할 수 없을 때: QR을 실패 상태로 남겨 요청자 화면에도 사유를 알리고,
+     * 스캔한 사람에게는 오류로 돌려준다.
+     */
+    private static ApiException failChallenge(Challenge c, Participant verifier, int status, String code,
+                                              String messageForVerifier, String messageForRequester) {
+        c.fail(verifier.getId(), code, messageForRequester);
+        return new ApiException(status, messageForVerifier, code);
     }
 
     public void cancelVerification(Participant me, String token) {
@@ -221,28 +233,35 @@ public class GameService {
             Challenge c = challenges.get(token);
             if (c == null) throw ApiException.notFound("유효하지 않은 QR이에요. 상대방에게 QR을 다시 띄워 달라고 해 주세요.");
             if (c.status() == ChallengeStore.Status.DONE) throw ApiException.conflict("이미 인증이 끝난 QR이에요.");
-            if (c.status() == ChallengeStore.Status.SAME_GENDER) {
-                throw ApiException.conflict("이미 거절된 QR이에요. 상대방에게 QR을 다시 띄워 달라고 해 주세요.");
+            if (c.status() == ChallengeStore.Status.FAILED) {
+                throw ApiException.conflict("이미 사용할 수 없게 된 QR이에요. 상대방에게 QR을 다시 띄워 달라고 해 주세요.");
             }
             if (c.isExpired(now())) throw new ApiException(410, "시간이 지난 QR이에요. 상대방에게 QR을 다시 띄워 달라고 해 주세요.");
+            // 내 QR을 내가 찍은 경우는 QR을 살려 둔다 (상대가 이어서 스캔하면 된다)
             if (c.participantId().equals(me.getId())) {
                 throw ApiException.badRequest("내 미션은 내가 인증할 수 없어요. 미션을 함께한 상대방이 스캔해야 해요.");
             }
             Snapshot s = load();
-            if (s.settings().isBingoLocked()) throw ApiException.conflict("빙고가 마감되었어요.");
+            if (s.settings().isBingoLocked()) {
+                throw failChallenge(c, me, 409, "bingo_locked", "빙고가 마감되었어요.", "빙고가 마감되어 더 이상 인증받을 수 없어요.");
+            }
             Participant requester = s.participant(c.participantId()).orElse(null);
             Mission mission = s.mission(c.missionId()).orElse(null);
-            if (requester == null || mission == null) throw ApiException.notFound("인증 정보를 찾을 수 없어요.");
+            if (requester == null || mission == null) {
+                throw failChallenge(c, me, 404, "not_found", "인증 정보를 찾을 수 없어요.",
+                        "미션 정보를 찾을 수 없어요. 미션 목록이 바뀌었을 수 있으니 새로고침 후 다시 시도해 주세요.");
+            }
             if (requester.isMale() == me.isMale()) {
-                c.rejectSameGender(me.getId());
-                throw new ApiException(409, SAME_GENDER_MESSAGE, "same_gender");
+                throw failChallenge(c, me, 409, "same_gender", SAME_GENDER_MESSAGE, SAME_GENDER_MESSAGE);
             }
             Board board = s.boardOf(requester.getId());
             if (board.verifications().stream().anyMatch(v -> v.getMissionId().equals(mission.getId()))) {
-                throw ApiException.conflict("이미 인증된 미션이에요.");
+                throw failChallenge(c, me, 409, "already_verified", "이미 인증된 미션이에요.", "이미 인증받은 미션이에요.");
             }
             if (board.available().get(mission.getLevel()) <= 0) {
-                throw ApiException.conflict(requester.getName() + " 님의 빙고판에 남은 '" + mission.getLevel() + "' 칸이 없어요.");
+                throw failChallenge(c, me, 409, "no_cell",
+                        requester.getName() + " 님의 빙고판에 남은 '" + mission.getLevel() + "' 칸이 없어요.",
+                        "내 빙고판에 남은 '" + mission.getLevel() + "' 칸이 없어요.");
             }
             verificationRepo.save(new Verification(Tokens.id("v"), requester.getId(), mission.getId(),
                     mission.getLevel(), me.getId(), now()));

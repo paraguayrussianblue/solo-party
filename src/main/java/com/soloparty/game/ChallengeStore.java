@@ -12,8 +12,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class ChallengeStore {
 
-    /** SAME_GENDER: 동성이 스캔해서 거절된 QR. 요청자 화면에도 거절 팝업을 띄우고, 이 QR은 더 쓰지 않는다. */
-    public enum Status { PENDING, DONE, SAME_GENDER }
+    /** FAILED: 스캔했지만 인증할 수 없었던 QR. 요청자 화면에 사유별 안내를 띄우고, 이 QR은 더 쓰지 않는다. */
+    public enum Status { PENDING, DONE, FAILED }
 
     public static final class Challenge {
         private final String participantId;
@@ -21,6 +21,8 @@ public class ChallengeStore {
         private final long expiresAt;
         private volatile Status status = Status.PENDING;
         private volatile String verifierId;
+        private volatile String failCode;
+        private volatile String failMessage;
 
         Challenge(String participantId, String missionId, long expiresAt) {
             this.participantId = participantId;
@@ -32,6 +34,9 @@ public class ChallengeStore {
         public String missionId() { return missionId; }
         public Status status() { return status; }
         public String verifierId() { return verifierId; }
+        public String failCode() { return failCode; }
+        /** 요청자에게 보여 줄 실패 안내 */
+        public String failMessage() { return failMessage; }
         public boolean isExpired(long now) { return now > expiresAt; }
 
         void complete(String verifierId) {
@@ -39,9 +44,11 @@ public class ChallengeStore {
             this.status = Status.DONE;
         }
 
-        void rejectSameGender(String verifierId) {
+        void fail(String verifierId, String code, String messageForRequester) {
             this.verifierId = verifierId;
-            this.status = Status.SAME_GENDER;
+            this.failCode = code;
+            this.failMessage = messageForRequester;
+            this.status = Status.FAILED;
         }
     }
 

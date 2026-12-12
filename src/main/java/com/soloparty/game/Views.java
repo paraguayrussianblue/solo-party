@@ -65,7 +65,8 @@ public final class Views {
     public record VerifyRequest(String token, String url, String qrSvg, long ttlMs) {
     }
 
-    public record VerifyStatus(String status, String verifierName) {
+    /** status: pending · done · failed · expired · invalid. failed 일 때 code/message 에 사유가 들어간다 */
+    public record VerifyStatus(String status, String verifierName, String code, String message) {
     }
 
     public record VerifyConfirm(String requesterName, String missionText, String level) {

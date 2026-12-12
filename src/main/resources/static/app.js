@@ -472,13 +472,34 @@ function resultHtml(kind, title, body, actions) {
   </div>`;
 }
 
-/** 동성끼리 인증하려 할 때의 팝업. 서버 GameService.SAME_GENDER_MESSAGE 와 같은 내용 */
-const SANTA_TITLE = '산타가 고개를 저어요';
-function santaHtml(otherName, actions) {
-  const who = otherName ? `<b>${esc(otherName)}</b>님과는 인증할 수 없어요.<br>` : '';
-  return resultHtml('santa', SANTA_TITLE,
-    `${who}동성끼리의 우정은 선물 목록에 없어요.<br>빙고 미션은 <b class="accent">이성에게만</b> 인증받을 수 있어요!`,
-    actions);
+/* ── 인증 실패 안내 ──
+ * 서버가 주는 code 별로 제목·아이콘을 정한다. 문구(message)는 서버가 보는 사람에 맞춰 보내 준다.
+ * same_gender 문구는 서버 GameService.SAME_GENDER_MESSAGE 와 같은 내용을 꾸며서 보여 준다. */
+const FAIL_TITLES = {
+  same_gender: '산타가 고개를 저어요',
+  bingo_locked: '빙고가 마감되었어요',
+  already_verified: '이미 인증받은 미션이에요',
+  no_cell: '남은 칸이 없어요',
+};
+
+function failHtml(code, message, otherName, actions) {
+  if (code === 'same_gender') {
+    const who = otherName ? `<b>${esc(otherName)}</b>님과는 인증할 수 없어요.<br>` : '';
+    return resultHtml('santa', FAIL_TITLES.same_gender,
+      `${who}동성끼리의 우정은 선물 목록에 없어요.<br>빙고 미션은 <b class="accent">이성에게만</b> 인증받을 수 있어요!`,
+      actions);
+  }
+  return resultHtml('fail', FAIL_TITLES[code] || '인증하지 못했어요', esc(message || '다시 시도해 주세요.'), actions);
+}
+
+/** 새 안내창을 띄운다. retry 가 있으면 [data-retry] 버튼에 연결한다. */
+function openNotice(html, retry) {
+  const n = openModal(html);
+  n.el.querySelector('[data-retry]')?.addEventListener('click', () => {
+    n.close();
+    retry();
+  });
+  return n;
 }
 
 /** 인증받기: QR을 띄우고 상대가 스캔할 때까지 기다린다. */
@@ -531,7 +552,7 @@ async function requestVerify(missionId) {
       const r = await api('GET', `/api/verify/status/${encodeURIComponent(data.token)}`);
       if (m.closed || finished) return;
       if (r.status === 'done') return done(r);
-      if (r.status === 'same_gender') return sameGender(r);
+      if (r.status === 'failed') return failed(r);
       if (r.status === 'expired' || r.status === 'invalid') return expired();
     } catch {
       /* 일시적인 네트워크 오류는 다음 폴링에서 재시도 */
@@ -558,31 +579,33 @@ async function requestVerify(missionId) {
     refresh(true).catch(() => {});
   }
 
-  function sameGender(r) {
+  /** QR 창을 닫고 사유별 안내창을 새로 띄운다 */
+  function finishWithNotice(html, canRetry) {
     finished = true;
     stopTimers();
-    m.setContent(
-      santaHtml(r.verifierName,
-        `<div class="btn-row"><button class="btn secondary" data-close>닫기</button><button class="btn primary" data-retry>QR 다시 만들기</button></div>`),
+    m.close();
+    openNotice(html, canRetry ? () => requestVerify(missionId) : null);
+  }
+
+  function failed(r) {
+    // 동성 거절은 다른 상대에게 다시 받으면 되니 QR 다시 만들기를, 나머지는 확인만 둔다
+    const retry = r.code === 'same_gender';
+    finishWithNotice(
+      failHtml(r.code, r.message, r.verifierName, retry
+        ? '<div class="btn-row"><button class="btn secondary" data-close>닫기</button><button class="btn primary" data-retry>QR 다시 만들기</button></div>'
+        : '<button class="btn primary block" data-close>확인</button>'),
+      retry,
     );
-    m.el.querySelector('[data-retry]').addEventListener('click', () => {
-      m.close();
-      requestVerify(missionId);
-    });
+    refresh(true).catch(() => {});
   }
 
   function expired() {
     if (finished) return;
-    finished = true;
-    stopTimers();
-    m.setContent(
+    finishWithNotice(
       resultHtml('time', 'QR 시간이 지났어요', 'QR을 다시 만들어 상대에게 보여 주세요.',
-        `<div class="btn-row"><button class="btn secondary" data-close>닫기</button><button class="btn primary" data-retry>다시 만들기</button></div>`),
+        '<div class="btn-row"><button class="btn secondary" data-close>닫기</button><button class="btn primary" data-retry>다시 만들기</button></div>'),
+      true,
     );
-    m.el.querySelector('[data-retry]').addEventListener('click', () => {
-      m.close();
-      requestVerify(missionId);
-    });
   }
 
   tick();
@@ -637,8 +660,8 @@ async function confirmToken(token, modal) {
          <button class="btn primary block" data-close>확인</button>`),
     );
   } catch (err) {
-    if (err.code === 'same_gender') {
-      m.setContent(santaHtml(null, '<button class="btn primary block" data-close>알겠어요</button>'));
+    if (err.code) {
+      m.setContent(failHtml(err.code, err.message, null, '<button class="btn primary block" data-close>확인</button>'));
       return;
     }
     m.setContent(

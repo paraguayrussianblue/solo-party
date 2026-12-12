@@ -131,7 +131,9 @@ class ApiFlowTest {
         assertThat(same.status()).isEqualTo(409);
         assertThat(same.body().get("code").asString()).isEqualTo("same_gender");
         Res sameStatus = get("/api/verify/status/" + tokenSame, a);
-        assertThat(sameStatus.body().get("status").asString()).isEqualTo("same_gender");
+        assertThat(sameStatus.body().get("status").asString()).isEqualTo("failed");
+        assertThat(sameStatus.body().get("code").asString()).isEqualTo("same_gender");
+        assertThat(sameStatus.body().get("message").asString()).contains("이성에게만");
         assertThat(sameStatus.body().get("verifierName").asString()).isEqualTo("이서준");
         assertThat(post("/api/verify/confirm", b, Map.of("token", tokenSame)).status()).isEqualTo(409);
 
@@ -182,6 +184,9 @@ class ApiFlowTest {
         assertThat(get("/api/state", a).body().at("/seating/myTable").asInt()).isEqualTo(3);
         assertThat(call("PUT", "/api/admin/settings", admin, Map.of("currentRound", 4)).status()).isEqualTo(400);
 
+        // 마감 직전에 띄워 둔 QR (마감 뒤 스캔하면 요청자에게도 사유가 전달돼야 함)
+        String tokenLate = post("/api/verify/request", a, Map.of("missionId", lo.get(2))).body().get("token").asString();
+
         // 추첨: 빙고 0개여도 모두 1장씩 있으므로 3등부터 6번 모두 뽑히고, 그다음은 추첨 완료
         Res d1 = post("/api/admin/lottery/draw", admin, null);
         assertThat(d1.status()).isEqualTo(200);
@@ -197,6 +202,12 @@ class ApiFlowTest {
         assertThat(call("PUT", "/api/admin/settings", admin, Map.of("lotteryMode", "ticket")).status()).isEqualTo(409);
 
         // 빙고 마감 후에는 인증 불가
+        Res late = post("/api/verify/confirm", b, Map.of("token", tokenLate));
+        assertThat(late.status()).isEqualTo(409);
+        assertThat(late.body().get("code").asString()).isEqualTo("bingo_locked");
+        JsonNode lateStatus = get("/api/verify/status/" + tokenLate, a).body();
+        assertThat(lateStatus.get("status").asString()).isEqualTo("failed");
+        assertThat(lateStatus.get("code").asString()).isEqualTo("bingo_locked");
         assertThat(post("/api/verify/request", a, Map.of("missionId", lo.get(2))).status()).isEqualTo(409);
 
         // 리허설 기록 초기화
