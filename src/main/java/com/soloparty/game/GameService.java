@@ -355,7 +355,7 @@ public class GameService {
             }
             if (p.currentRound() != null) {
                 int r = p.currentRound();
-                if (r < 0 || r > roundRepo.count()) throw ApiException.badRequest("잘못된 라운드예요.");
+                if (r < 1 || r > roundRepo.count()) throw ApiException.badRequest("잘못된 라운드예요.");
                 s.setCurrentRound(r);
             }
             if (p.bingoLocked() != null) s.setBingoLocked(p.bingoLocked());
@@ -482,7 +482,8 @@ public class GameService {
             roundRepo.saveAll(rounds);
             Settings s = settings();
             s.setTeamCount(teamCount);
-            s.setCurrentRound(Math.min(s.getCurrentRound(), rounds.size()));
+            // 라운드가 있으면 항상 1라운드 이상 (자리 공개 전 단계는 입장 대기 화면이 대신한다)
+            s.setCurrentRound(rounds.isEmpty() ? 0 : Math.max(1, Math.min(s.getCurrentRound(), rounds.size())));
         });
     }
 

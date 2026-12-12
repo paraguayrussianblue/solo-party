@@ -194,6 +194,7 @@ class ApiFlowTest {
         assertThat(call("PUT", "/api/admin/settings", admin, Map.of("currentRound", 3)).status()).isEqualTo(200);
         assertThat(get("/api/state", a).body().at("/seating/myTable").asInt()).isEqualTo(3);
         assertThat(call("PUT", "/api/admin/settings", admin, Map.of("currentRound", 4)).status()).isEqualTo(400);
+        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("currentRound", 0)).status()).isEqualTo(400); // '공개 전' 단계 없음
 
         // 마감 직전에 띄워 둔 QR (마감 뒤 스캔하면 요청자에게도 사유가 전달돼야 함)
         String tokenLate = post("/api/verify/request", a, Map.of("missionId", lo.get(2))).body().get("token").asString();

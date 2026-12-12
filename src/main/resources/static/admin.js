@@ -156,9 +156,10 @@ function entryUrl() {
 function viewRun() {
   const s = S.settings;
   const st = S.stats;
-  const roundBtns = [0, ...S.rounds.map((_, i) => i + 1)]
-    .map((n) => {
-      const label = n === 0 ? '공개 전' : esc(S.rounds[n - 1].label);
+  const roundBtns = S.rounds
+    .map((r, i) => {
+      const n = i + 1;
+      const label = esc(r.label);
       return `<button class="btn ${n === s.currentRound ? 'primary' : 'secondary'}" data-action="set-round" data-round="${n}">${label}</button>`;
     })
     .join('');
@@ -175,7 +176,7 @@ function viewRun() {
 
     <section class="card">
       <div class="card-title">현재 라운드 <span class="sub">참가자 화면에 바로 반영돼요</span></div>
-      <div class="now-round">${cur ? `${esc(cur.label)}${cur.time ? ` <small>${esc(cur.time)}</small>` : ''}` : '자리 공개 전'}</div>
+      <div class="now-round">${cur ? `${esc(cur.label)}${cur.time ? ` <small>${esc(cur.time)}</small>` : ''}` : '등록된 라운드가 없어요'}</div>
       <div class="btn-wrap">${roundBtns}</div>
       <button class="btn primary block lg" data-action="next-round" ${s.currentRound >= S.rounds.length ? 'disabled' : ''}>다음 라운드로</button>
     </section>

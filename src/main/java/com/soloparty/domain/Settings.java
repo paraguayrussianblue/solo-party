@@ -22,7 +22,7 @@ public class Settings {
 
     private int teamCount;
 
-    /** 0 = 자리 공개 전, 1.. = 진행 중인 라운드 */
+    /** 1.. = 진행 중인 라운드 (라운드가 하나도 없을 때만 0) */
     private int currentRound;
 
     private boolean bingoLocked;
