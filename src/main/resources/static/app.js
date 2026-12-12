@@ -418,16 +418,14 @@ function viewDraw(s) {
     })
     .join('');
 
-  const rule =
-    l.mode === 'ticket'
-      ? '뽑힌 추첨권은 다시 넣지 않아요. 남은 추첨권으로 또 당첨될 수 있어요.'
-      : '한 번 당첨된 사람은 다음 추첨에서 빠져요.';
+  const rule = '뽑힌 추첨권은 다시 넣지 않아요. 남은 추첨권으로 또 당첨될 수 있어요.';
+  const nextHint = nextTierHint(s.bingo.count);
 
   return `
     <section class="hero">
       <p class="eyebrow">행운의 추첨</p>
       <h1>내 추첨권<br><em>${l.myTickets}장</em></h1>
-      <p class="lead">${l.started ? '추첨 시작 시점의 빙고 개수로 확정됐어요' : `지금 ${s.bingo.count}빙고 기준이에요. 빙고를 더 하면 늘어나요`}${l.totalTickets ? ` · 전체 ${l.totalTickets}장 중 ${pct}%` : ''}</p>
+      <p class="lead">${l.started ? '추첨 시작 시점의 빙고 개수로 확정됐어요' : `지금 ${s.bingo.count}빙고 기준이에요. ${nextHint || '최대 추첨권이에요'}`}${l.totalTickets ? ` · 전체 ${l.totalTickets}장 중 ${pct}%` : ''}</p>
     </section>
     ${myWins.length ? `<section class="card win-card">
       <p class="win-rank">${myWins.map((w) => `${w.rank}등`).join(' · ')} 당첨</p>
@@ -439,7 +437,7 @@ function viewDraw(s) {
       <ul class="prizes">${prizes}</ul>
     </section>
     <section class="card">
-      <div class="card-head"><h2>빙고별 추첨권</h2><span class="card-meta">빙고 0개여도 1장</span></div>
+      <div class="card-head"><h2>빙고별 추첨권</h2></div>
       ${ticketTable(s.bingo.count)}
     </section>
     <section class="card">

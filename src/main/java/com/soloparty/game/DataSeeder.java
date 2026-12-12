@@ -100,7 +100,6 @@ public class DataSeeder implements SmartInitializingSingleton {
         s.setDate("2026.12.19");
         s.setTeamCount(5);
         s.setCurrentRound(1);
-        s.setLotteryMode(GameRules.MODE_PERSON);
         settingsRepo.save(s);
 
         List<Participant> people = new ArrayList<>();

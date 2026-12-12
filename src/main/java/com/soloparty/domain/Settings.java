@@ -30,13 +30,7 @@ public class Settings {
     /** 관리자가 입장을 허용(파티 시작)하기 전까지 참가자는 대기 화면에 머문다. null 은 false 로 본다 (기존 DB 호환) */
     private Boolean partyOpen;
 
-    /** 다음 추첨에 쓸 방식: person(1인 1회 당첨) | ticket(추첨권 단위) */
-    private String lotteryMode;
-
     private boolean lotteryStarted;
-
-    /** 첫 추첨 때 확정된 방식 */
-    private String lotteryRunMode;
 
     private Long lotteryStartedAt;
 
@@ -53,12 +47,8 @@ public class Settings {
     public void setBingoLocked(boolean bingoLocked) { this.bingoLocked = bingoLocked; }
     public boolean isPartyOpen() { return Boolean.TRUE.equals(partyOpen); }
     public void setPartyOpen(boolean partyOpen) { this.partyOpen = partyOpen; }
-    public String getLotteryMode() { return lotteryMode; }
-    public void setLotteryMode(String lotteryMode) { this.lotteryMode = lotteryMode; }
     public boolean isLotteryStarted() { return lotteryStarted; }
     public void setLotteryStarted(boolean lotteryStarted) { this.lotteryStarted = lotteryStarted; }
-    public String getLotteryRunMode() { return lotteryRunMode; }
-    public void setLotteryRunMode(String lotteryRunMode) { this.lotteryRunMode = lotteryRunMode; }
     public Long getLotteryStartedAt() { return lotteryStartedAt; }
     public void setLotteryStartedAt(Long lotteryStartedAt) { this.lotteryStartedAt = lotteryStartedAt; }
 }

@@ -86,16 +86,9 @@ class GameRulesTest {
     }
 
     @Test
-    void 일인일회_방식은_당첨자의_추첨권을_모두_뺀다() {
+    void 당첨되면_뽑힌_추첨권_1장만_뺀다() {
         List<PoolEntry> pool = List.of(new PoolEntry("a", 8), new PoolEntry("b", 1));
-        Map<String, Integer> remaining = GameRules.remainingTickets(pool, List.of("a"), GameRules.MODE_PERSON);
-        assertThat(remaining).containsEntry("a", 0).containsEntry("b", 1);
-    }
-
-    @Test
-    void 추첨권_단위_방식은_뽑힌_1장만_뺀다() {
-        List<PoolEntry> pool = List.of(new PoolEntry("a", 8), new PoolEntry("b", 1));
-        Map<String, Integer> remaining = GameRules.remainingTickets(pool, List.of("a", "a"), GameRules.MODE_TICKET);
+        Map<String, Integer> remaining = GameRules.remainingTickets(pool, List.of("a", "a"));
         assertThat(remaining).containsEntry("a", 6).containsEntry("b", 1);
     }
 

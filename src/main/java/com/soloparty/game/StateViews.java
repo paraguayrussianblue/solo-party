@@ -27,7 +27,7 @@ public final class StateViews {
 
     /* ───────────── 추첨 상태 ───────────── */
 
-    public record LotteryStatus(boolean started, String mode, List<PoolEntry> pool,
+    public record LotteryStatus(boolean started, List<PoolEntry> pool,
                                 LinkedHashMap<String, Integer> remaining, List<LotteryDraw> draws,
                                 boolean done, Integer nextRank) {
 
@@ -47,13 +47,12 @@ public final class StateViews {
     public static LotteryStatus lottery(Snapshot s) {
         Settings st = s.settings();
         boolean started = st.isLotteryStarted();
-        String mode = started ? st.getLotteryRunMode() : st.getLotteryMode();
         List<PoolEntry> pool = started
                 ? s.lotteryEntries().stream().map(e -> new PoolEntry(e.getParticipantId(), e.getTickets())).toList()
                 : s.participants().stream().map(p -> new PoolEntry(p.getId(), GameRules.ticketsFor(s.boardOf(p.getId()).count()))).toList();
         List<String> winners = s.draws().stream().map(LotteryDraw::getParticipantId).toList();
         int drawn = s.draws().size();
-        return new LotteryStatus(started, mode, pool, GameRules.remainingTickets(pool, winners, mode), s.draws(),
+        return new LotteryStatus(started, pool, GameRules.remainingTickets(pool, winners), s.draws(),
                 drawn >= GameRules.PRIZES.size(),
                 drawn < GameRules.PRIZES.size() ? GameRules.PRIZES.get(drawn) : null);
     }
@@ -115,7 +114,7 @@ public final class StateViews {
                 new Views.BingoView(GameRules.BOARD, b.marked(), b.lines(), b.count(), b.pending(), b.available(),
                         st.isBingoLocked()),
                 missions,
-                new Views.LotteryView(ls.started(), ls.done(), ls.mode(), GameRules.PRIZES, myTickets,
+                new Views.LotteryView(ls.started(), ls.done(), GameRules.PRIZES, myTickets,
                         ls.totalTickets(), results));
     }
 
@@ -153,7 +152,7 @@ public final class StateViews {
 
         return new Views.AdminState(
                 new Views.SettingsView(st.getTitle(), st.getDate(), st.getTeamCount(), st.getCurrentRound(),
-                        st.isBingoLocked(), st.getLotteryMode(), st.isPartyOpen()),
+                        st.isBingoLocked(), st.isPartyOpen()),
                 GameRules.BOARD, GameRules.LEVELS, GameRules.PRIZES,
                 s.participants().stream()
                         .map(p -> new Views.ParticipantRow(p.getId(), p.getName(), p.getGender(), p.getPhone4(), p.getTeam()))
@@ -162,7 +161,7 @@ public final class StateViews {
                 s.rounds().stream().map(r -> new Views.RoundRow(r.getLabel(), r.getTime(),
                         r.getTables().stream().map(t -> new Views.TableRow(t.getMen(), t.getWomen())).toList())).toList(),
                 bingo,
-                new Views.AdminLottery(ls.started(), ls.done(), ls.mode(), ls.nextRank(), pool, draws),
+                new Views.AdminLottery(ls.started(), ls.done(), ls.nextRank(), pool, draws),
                 new Views.Stats(s.participants().size(),
                         (int) s.participants().stream().filter(Participant::isMale).count(),
                         (int) s.participants().stream().filter(p -> !p.isMale()).count(),

@@ -54,7 +54,7 @@ public final class Views {
     public record MissionView(String id, String level, String text, boolean done, String verifierName) {
     }
 
-    public record LotteryView(boolean started, boolean done, String mode, List<Integer> prizes,
+    public record LotteryView(boolean started, boolean done, List<Integer> prizes,
                               int myTickets, int totalTickets, List<ResultView> results) {
     }
 
@@ -85,7 +85,7 @@ public final class Views {
     }
 
     public record SettingsView(String title, String date, int teamCount, int currentRound,
-                               boolean bingoLocked, String lotteryMode, boolean partyOpen) {
+                               boolean bingoLocked, boolean partyOpen) {
     }
 
     public record ParticipantRow(String id, String name, String gender, String phone4, Integer team) {
@@ -107,7 +107,7 @@ public final class Views {
     public record VerificationRow(String id, String level, String missionText, String verifierName, long at, Integer cell) {
     }
 
-    public record AdminLottery(boolean started, boolean done, String mode, Integer nextRank,
+    public record AdminLottery(boolean started, boolean done, Integer nextRank,
                                List<PoolRow> pool, List<DrawRow> draws) {
     }
 

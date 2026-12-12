@@ -57,8 +57,6 @@ public final class GameRules {
     public static final String TEAM_LETTERS = "ABCDEFGHIJ";
     public static final int MAX_TEAMS = TEAM_LETTERS.length();
 
-    public static final String MODE_PERSON = "person";
-    public static final String MODE_TICKET = "ticket";
 
     public static boolean isCell(Integer cell) {
         return cell != null && cell >= 0 && cell < BOARD.size();
@@ -165,13 +163,13 @@ public final class GameRules {
 
     /**
      * 지금까지의 당첨 결과를 반영한 참가자별 남은 추첨권.
-     * person 방식: 당첨되면 남은 추첨권 전부 제거 / ticket 방식: 뽑힌 1장만 제거.
+     * 뽑힌 추첨권 1장만 빠지므로, 남은 추첨권으로 또 당첨될 수 있다.
      */
-    public static LinkedHashMap<String, Integer> remainingTickets(List<PoolEntry> pool, List<String> winners, String mode) {
+    public static LinkedHashMap<String, Integer> remainingTickets(List<PoolEntry> pool, List<String> winners) {
         LinkedHashMap<String, Integer> remaining = new LinkedHashMap<>();
         pool.forEach(e -> remaining.put(e.participantId(), e.tickets()));
         for (String w : winners) {
-            remaining.computeIfPresent(w, (id, t) -> MODE_TICKET.equals(mode) ? Math.max(0, t - 1) : 0);
+            remaining.computeIfPresent(w, (id, t) -> Math.max(0, t - 1));
         }
         return remaining;
     }

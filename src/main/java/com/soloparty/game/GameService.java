@@ -373,13 +373,6 @@ public class GameService {
             }
             if (p.bingoLocked() != null) s.setBingoLocked(p.bingoLocked());
             if (p.partyOpen() != null) s.setPartyOpen(p.partyOpen());
-            if (p.lotteryMode() != null) {
-                if (!GameRules.MODE_PERSON.equals(p.lotteryMode()) && !GameRules.MODE_TICKET.equals(p.lotteryMode())) {
-                    throw ApiException.badRequest("잘못된 추첨 방식이에요.");
-                }
-                if (s.isLotteryStarted()) throw ApiException.conflict("추첨이 시작된 뒤에는 방식을 바꿀 수 없어요.");
-                s.setLotteryMode(p.lotteryMode());
-            }
         });
     }
 
@@ -531,7 +524,6 @@ public class GameService {
                 }
                 Settings st = s.settings();
                 st.setLotteryStarted(true);
-                st.setLotteryRunMode(ls.mode());
                 st.setLotteryStartedAt(now);
                 st.setBingoLocked(true);
             }
@@ -556,7 +548,6 @@ public class GameService {
         lotteryEntryRepo.deleteAllInBatch();
         Settings s = settings();
         s.setLotteryStarted(false);
-        s.setLotteryRunMode(null);
         s.setLotteryStartedAt(null);
     }
 

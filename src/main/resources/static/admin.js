@@ -33,7 +33,6 @@ const drafts = { people: null, missions: null, seats: null };
 
 root.addEventListener('click', onClick);
 root.addEventListener('input', onInput);
-root.addEventListener('change', onChange);
 root.addEventListener(
   'toggle',
   (e) => {
@@ -587,12 +586,8 @@ function viewDraw() {
     </section>
 
     <section class="card">
-      <div class="card-title">추첨 방식</div>
-      <label class="radio"><input type="radio" name="lottery-mode" value="person" ${L.mode === 'person' ? 'checked' : ''} ${L.started ? 'disabled' : ''}>
-        <span><b>1인 1회 당첨</b> — 당첨되면 그 사람의 남은 추첨권을 모두 빼요.</span></label>
-      <label class="radio"><input type="radio" name="lottery-mode" value="ticket" ${L.mode === 'ticket' ? 'checked' : ''} ${L.started ? 'disabled' : ''}>
-        <span><b>추첨권 단위</b> — 뽑힌 추첨권 1장만 빼요. 남은 추첨권으로 또 당첨될 수 있어요.</span></label>
-      <p class="hint">${L.started ? '추첨이 시작되어 방식을 바꿀 수 없어요.' : '첫 추첨을 하는 순간 빙고가 마감되고, 그때의 빙고 개수로 추첨권이 확정돼요.'}</p>
+      <div class="card-title">추첨 방법</div>
+      <p class="hint">뽑힌 추첨권 1장만 빠지고, 남은 추첨권으로 또 당첨될 수 있어요.${L.started ? '' : '<br>첫 추첨을 하는 순간 빙고가 마감되고, 그때의 빙고 개수로 추첨권이 확정돼요.'}</p>
     </section>
 
     <section class="card">
@@ -675,19 +670,6 @@ function onInput(e) {
     renderNav();
     const bar = root.querySelector('.editor-bar');
     if (bar && !bar.classList.contains('dirty')) bar.outerHTML = editorBar(list);
-  }
-}
-
-async function onChange(e) {
-  if (e.target.name === 'lottery-mode') {
-    try {
-      await api('PUT', '/api/admin/settings', { lotteryMode: e.target.value });
-      toast('추첨 방식을 바꿨어요');
-      await refresh(true);
-    } catch (err) {
-      toast(err.message, 'error');
-      renderView();
-    }
   }
 }
 

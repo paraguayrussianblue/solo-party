@@ -45,7 +45,6 @@ public final class Inputs {
     }
 
     /** 관리자 설정 변경. 보낸 항목만 바뀐다. */
-    public record SettingsPatch(String title, String date, Integer currentRound, Boolean bingoLocked, String lotteryMode,
-                                Boolean partyOpen) {
+    public record SettingsPatch(String title, String date, Integer currentRound, Boolean bingoLocked, Boolean partyOpen) {
     }
 }

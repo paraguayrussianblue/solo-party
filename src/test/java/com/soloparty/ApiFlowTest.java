@@ -222,7 +222,6 @@ class ApiFlowTest {
         JsonNode lot = get("/api/state", a).body();
         assertThat(lot.at("/bingo/locked").asBoolean()).isTrue();
         assertThat(lot.at("/lottery/results").size()).isEqualTo(6);
-        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("lotteryMode", "ticket")).status()).isEqualTo(409);
 
         // 빙고 마감 후에는 인증 불가
         Res late = post("/api/verify/confirm", b, Map.of("token", tokenLate));
