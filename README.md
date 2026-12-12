@@ -42,35 +42,22 @@ java -jar build/libs/solo-party.jar
 | `DATA_DIR` | `./data` | DB 파일 위치 |
 | `PUBLIC_URL` | (자동) | 입장 QR에 넣을 주소 (예: `https://party.example.com`) |
 
-## 휴대폰에서 테스트 (HTTPS)
 
-QR 스캔에 카메라를 쓰므로 HTTPS가 필요합니다. 가장 빠른 방법은 Cloudflare 임시 터널입니다.
+## 배포 (AWS EC2)
 
-```bash
-cloudflared tunnel --url http://localhost:8080
-```
+운영 주소는 **https://soloparty.duckdns.org** (관리자: `/admin`)입니다.
 
-출력되는 `https://….trycloudflare.com` 주소로 접속하면 됩니다. 이 주소는 실행할 때마다 바뀝니다.
-
-## 배포 (AWS Lightsail / EC2)
-
-30명 규모에는 가장 작은 인스턴스(1GB 메모리)로 충분합니다.
-
-```bash
-# 서버에서 (Docker 설치 후)
-docker build -t solo-party .
-docker run -d --name solo-party --restart unless-stopped \
-  -p 8080:8080 -v solo-party-data:/data \
-  -e ADMIN_PASSWORD='바꿀-비밀번호' -e PUBLIC_URL='https://내-도메인' \
-  solo-party
-```
-
-HTTPS는 아래 둘 중 하나로 붙입니다.
-
-- **Caddy** (도메인이 있을 때): `내-도메인 { reverse_proxy localhost:8080 }` 한 줄이면 인증서가 자동으로 발급됩니다. 보안 그룹에서 80/443 포트를 여세요.
-- **Cloudflare Tunnel**: 서버에서 `cloudflared`를 돌리면 포트를 열지 않아도 됩니다.
+| 항목 | 구성 |
+|---|---|
+| 서버 | EC2 `t3.micro` · 서울 리전(ap-northeast-2) · Ubuntu 26.04 · 탄력적 IP · 스왑 1GB |
+| 실행 | Java 21 (`openjdk-21-jre-headless`)로 jar 직접 실행, systemd 서비스 `solo-party` |
+| HTTPS | Caddy가 인증서를 자동 발급하고 `localhost:8080`으로 프록시 |
+| 도메인 | DuckDNS 무료 서브도메인. A 레코드를 탄력적 IP로 연결 |
+| 데이터 | `/opt/solo-party/data` (H2 파일) |
+| 설정 | `/opt/solo-party/app.env` (`chmod 600`. 관리자 비밀번호가 들어 있으니 커밋하지 마세요) |
 
 서버는 한 대만 띄우세요. 인증 QR 대기 상태를 메모리에 두기 때문입니다.
+
 
 ## 구조
 
