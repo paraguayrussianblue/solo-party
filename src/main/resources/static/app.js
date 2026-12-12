@@ -392,7 +392,7 @@ function viewBingo(s) {
     <section class="hero">
       <p class="eyebrow">미션 빙고</p>
       <h1>${b.count ? `<em>${b.count}빙고</em> 완성!` : '첫 빙고에<br>도전해 보세요'}</h1>
-      <p class="lead">${b.count ? `지금 추첨권 ${tickets}장이에요` : `기본 추첨권 ${tickets}장 · 미션을 하고 상대에게 인증받으면 같은 난이도 칸을 지울 수 있어요`}${hint ? `<br><strong>${hint}</strong>` : ''}</p>
+      <p class="lead">${b.count ? `지금 추첨권 ${tickets}장이에요` : `기본 추첨권 ${tickets}장 · 미션을 하고 상대에게 인증받으면 해당 난이도 칸을 지울 수 있어요`}${hint ? `<br><strong>${hint}</strong>` : ''}</p>
     </section>
     ${notices}
     <section class="card board-card">
