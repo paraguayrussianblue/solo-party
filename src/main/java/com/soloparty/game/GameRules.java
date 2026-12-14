@@ -102,7 +102,7 @@ public final class GameRules {
     /**
      * 더미 데이터용 기본 배치. 성별마다 i번째 사람이 1라운드에 (i % 조 개수 + 1)조에 앉고,
      * 라운드마다 무리(i / 조 개수)별로 다른 칸 수만큼 이동해 같은 조였던 사람들이 흩어진다.
-     * 실제 배치는 관리자 화면의 '자동 배치'(admin.js generateSeating)로 만든다.
+     * 실제 배치는 관리자 화면 '자리 배치' 탭에서 사람마다 직접 정한다.
      */
     public static Map<String, Integer> defaultSeats(List<Participant> people, int tableCount, int roundIndex) {
         Map<String, Integer> seats = new LinkedHashMap<>();

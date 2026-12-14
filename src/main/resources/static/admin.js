@@ -423,7 +423,7 @@ function parseMissions(text) {
 }
 
 /* ───────────────────────── 자리 배치 ───────────────────────── */
-/* 라운드마다 사람마다 조를 정한다: round.seats = { 참가자 id: 조 번호 }. 같은 성별끼리 묶여 다니지 않는다. */
+/* 라운드마다 사람마다 조를 직접 정한다: round.seats = { 참가자 id: 조 번호 } */
 
 function pairKey(a, b) {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -448,101 +448,6 @@ function metCounts(rounds, people) {
     });
   });
   return met;
-}
-
-function shuffled(arr) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-/** count 명을 n개 조에 고르게 나눈 정원. 남는 인원은 start 번째 조부터 한 명씩 */
-function capacities(count, n, start) {
-  const cap = Array(n).fill(Math.floor(count / n));
-  for (let k = 0; k < count % n; k++) cap[(start + k) % n] += 1;
-  return cap;
-}
-
-/**
- * 한 라운드의 자리: 조마다 남녀 수를 고르게 맞추고, 앞 라운드에서 같은 조였던 사람과
- * 다시 만나는 횟수가 가장 적은 배치를 무작위 시도 여러 번 중에서 고른다.
- * 조당 인원이 조 개수보다 많으면 이성끼리 다시 만나는 건 피할 수 없어서, 동성끼리 다시 묶이는 걸 2배로 무겁게 쳐서 먼저 피한다.
- */
-function makeRound(people, n, met) {
-  const gender = Object.fromEntries(people.map((p) => [p.id, p.gender]));
-  const penalty = (a, b) => (met.get(pairKey(a, b)) || 0) * (gender[a] === gender[b] ? 2 : 1);
-  const men = people.filter((p) => p.gender === 'M').length;
-  const women = people.length - men;
-  let best = {};
-  let bestCost = Infinity;
-  for (let attempt = 0; attempt < 200 && bestCost > 0; attempt++) {
-    // 남자의 남는 인원이 끝나는 조부터 여자의 남는 인원을 채워 조별 총인원도 고르게
-    const cap = { M: capacities(men, n, 0), F: capacities(women, n, men % n) };
-    const tables = Array.from({ length: n }, () => []);
-    const seats = {};
-    let cost = 0;
-    for (const p of shuffled(people)) {
-      const g = p.gender === 'M' ? 'M' : 'F';
-      let pick = -1;
-      let pickCost = Infinity;
-      for (const t of shuffled([...Array(n).keys()])) {
-        if (!cap[g][t]) continue;
-        const c = tables[t].reduce((sum, q) => sum + penalty(p.id, q), 0);
-        if (c < pickCost) {
-          pickCost = c;
-          pick = t;
-        }
-      }
-      cap[g][pick] -= 1;
-      tables[pick].push(p.id);
-      seats[p.id] = pick + 1;
-      cost += pickCost;
-    }
-    cost += improveBySwaps(people, tables, seats, penalty);
-    if (cost < bestCost) {
-      bestCost = cost;
-      best = seats;
-    }
-  }
-  return best;
-}
-
-/** 같은 성별 두 사람의 조를 맞바꿔 겹침이 줄어들면 바꾸기를 더 나아지지 않을 때까지 반복. 줄어든 만큼(음수)을 돌려준다 */
-function improveBySwaps(people, tables, seats, penalty) {
-  const costWith = (id, t, skip) => tables[t].reduce((sum, q) => (q === id || q === skip ? sum : sum + penalty(id, q)), 0);
-  let total = 0;
-  let improved = true;
-  while (improved) {
-    improved = false;
-    for (let i = 0; i < people.length; i++) {
-      for (let j = i + 1; j < people.length; j++) {
-        const p = people[i].id;
-        const q = people[j].id;
-        const a = seats[p] - 1;
-        const b = seats[q] - 1;
-        if (a === b || people[i].gender !== people[j].gender) continue;
-        const delta = costWith(p, b, q) + costWith(q, a, p) - costWith(p, a, q) - costWith(q, b, p);
-        if (delta >= 0) continue;
-        tables[a][tables[a].indexOf(p)] = q;
-        tables[b][tables[b].indexOf(q)] = p;
-        seats[p] = b + 1;
-        seats[q] = a + 1;
-        total += delta;
-        improved = true;
-      }
-    }
-  }
-  return total;
-}
-
-/** 라운드 수만큼 차례로 자리를 만든다 (앞 라운드들을 보고 겹침을 피함) */
-function generateSeating(people, n, count) {
-  const rounds = [];
-  for (let r = 0; r < count; r++) rounds.push({ seats: makeRound(people, n, metCounts(rounds, people)) });
-  return rounds.map((r) => r.seats);
 }
 
 function tableOptions(selected, n) {
@@ -613,19 +518,13 @@ function viewSeats() {
 
   return `
     ${editorBar('seats')}
-    <section class="card">
-      <div class="card-title">자동 배치</div>
-      <p class="hint">라운드마다 조별 남녀 수를 고르게 맞추고, 앞 라운드에서 같은 조였던 사람(이성·동성 모두)과는 되도록 다시 만나지 않게 섞어요. 만든 뒤 아래 표에서 사람마다 직접 바꿀 수 있어요.</p>
-      <div class="form-grid">
-        <label>조 개수<input id="gen-tables" type="number" min="1" max="${MAX_TABLES}" value="${n}"></label>
-        <label>라운드 수<input id="gen-rounds" type="number" min="1" max="20" value="${d.rounds.length || 3}"></label>
-      </div>
-      <button class="btn secondary" data-action="generate">자동 배치 만들기</button>
-    </section>
     ${rounds}
     <button class="btn secondary block" data-action="round-add">+ 라운드 추가</button>
     <section class="card">
-      <div class="card-title">사람별 배치 <span class="sub">조 ${n}개</span></div>
+      <div class="card-title">사람별 배치</div>
+      <div class="form-grid">
+        <label>조 개수<select data-list="seats" data-f="tableCount">${Array.from({ length: MAX_TABLES }, (_, i) => `<option value="${i + 1}" ${n === i + 1 ? 'selected' : ''}>${i + 1}개</option>`).join('')}</select></label>
+      </div>
       <p class="hint">두 번 이상 같은 조가 되는 짝: <b>이성 ${repeats.mixed}쌍 · 동성 ${repeats.same}쌍</b></p>
       <div class="table-wrap"><table class="grid">
         <thead><tr><th>#</th><th>이름</th>${d.rounds.map((r) => `<th>${esc(r.label)}</th>`).join('')}</tr></thead>
@@ -791,7 +690,8 @@ function onInput(e) {
   const d = ensureDraft(list);
   if (list === 'seats') {
     const round = d.rounds[Number(el.dataset.r)];
-    if (f === 'label' || f === 'time') round[f] = el.value;
+    if (f === 'tableCount') d.tableCount = Number(el.value);
+    else if (f === 'label' || f === 'time') round[f] = el.value;
     else if (el.value) round.seats[el.dataset.p] = Number(el.value);
     else delete round.seats[el.dataset.p];
   } else {
@@ -892,12 +792,9 @@ async function onClick(e) {
       case 'save':
         await saveDraft(list);
         break;
-      case 'generate':
-        await generateSeats();
-        break;
       case 'round-add': {
         const d = ensureDraft('seats');
-        d.rounds.push({ label: `${d.rounds.length + 1}라운드`, time: '', seats: makeRound(S.participants, d.tableCount, metCounts(d.rounds, S.participants)) });
+        d.rounds.push({ label: `${d.rounds.length + 1}라운드`, time: '', seats: {} });
         renderView();
         break;
       }
@@ -972,23 +869,4 @@ async function saveDraft(list) {
   drafts[list] = null;
   toast('저장했어요');
   await refresh(true);
-}
-
-async function generateSeats() {
-  const n = Number(root.querySelector('#gen-tables').value);
-  const count = Number(root.querySelector('#gen-rounds').value);
-  if (!Number.isInteger(n) || n < 1 || n > MAX_TABLES) throw new Error(`조 개수는 1~${MAX_TABLES} 사이로 입력해 주세요.`);
-  if (!Number.isInteger(count) || count < 1 || count > 20) throw new Error('라운드 수는 1~20 사이로 입력해 주세요.');
-  if (!(await confirmDialog('지금 자리 배치를 새 자동 배치로 덮어쓸까요?\n(‘저장’을 눌러야 적용돼요)', { okText: '만들기' }))) return;
-  const prev = seatsData().rounds;
-  const seating = generateSeating(S.participants, n, count);
-  drafts.seats = {
-    tableCount: n,
-    rounds: seating.map((seats, r) => ({
-      label: prev[r]?.label || `${r + 1}라운드`,
-      time: prev[r]?.time || '',
-      seats,
-    })),
-  };
-  renderView();
 }
