@@ -436,6 +436,8 @@ table.grid td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical
 table.grid td.num { color: var(--text-3); white-space: nowrap; padding-top: 14px; font-size: 14px; }
 table.grid td.wide { width: 100%; }
 table.grid input, table.grid select { padding: 8px 10px; font-size: 15px; border-radius: 10px; }
+/* width:100% 그대로면 미션 칸(td.wide)에 밀려 칸이 화살표만큼 줄어든다 → 고른 값이 보이도록 내용 너비로 */
+table.grid select { width: auto; min-width: max-content; }
 table.grid tr.out td { color: var(--text-4); text-decoration: line-through; }
 table.grid td input[data-f='name'] { min-width: 90px; }
 table.grid td.wide input { min-width: 220px; }
