@@ -215,14 +215,8 @@ function renderView() {
 
 /* ── 자리 ── */
 
-function initial(name) {
-  return esc((name || '?').slice(1, 2) || name.slice(0, 1));
-}
-
 function personRow(p) {
-  const g = p.gender === 'M' ? 'men' : 'women';
   return `<li class="person">
-    <span class="avatar ${g}">${initial(p.name)}</span>
     <span class="person-name">${esc(p.name)}</span>
     ${p.isMe ? '<span class="me-pill">나</span>' : ''}
     <span class="person-sex">${p.gender === 'M' ? '남' : '여'}</span>
