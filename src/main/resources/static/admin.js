@@ -1,4 +1,4 @@
-import { createApi, esc, toast, openModal, confirmDialog, sleep, fmtTime, treeArt, LEVELS, LV_CLASS, TEAM_LETTERS } from './common.js';
+import { createApi, esc, toast, openModal, confirmDialog, sleep, fmtTime, treeArt, LEVELS, LV_CLASS } from './common.js';
 
 const TOKEN_KEY = 'sp_admin_token';
 const TAB_KEY = 'sp_admin_tab';
@@ -13,6 +13,7 @@ const TABS = [
 ];
 const LIVE_TABS = new Set(['run', 'bingo', 'draw']);
 const BOARD_NEED = { 상: 1, 중: 4, 하: 4 };
+const MAX_TABLES = 10; // 서버 GameRules.MAX_TABLES 와 같은 값
 
 const root = document.getElementById('app');
 const api = createApi(TOKEN_KEY, () => {
@@ -286,23 +287,10 @@ function printEntryQr() {
 
 /* ───────────────────────── 참가자 ───────────────────────── */
 
-function teamOptions(selected, n, allowEmpty = true) {
-  return (
-    (allowEmpty ? `<option value="" ${selected ? '' : 'selected'}>미배정</option>` : '') +
-    Array.from({ length: n }, (_, i) => `<option value="${i + 1}" ${selected === i + 1 ? 'selected' : ''}>${TEAM_LETTERS[i]}팀</option>`).join('')
-  );
-}
-
 function viewPeople() {
   const list = drafts.people ?? S.participants;
-  const n = S.settings.teamCount;
   const men = list.filter((p) => p.gender === 'M');
   const women = list.filter((p) => p.gender === 'F');
-  const teamSummary = (arr, g) =>
-    Array.from({ length: n }, (_, i) => {
-      const c = arr.filter((p) => p.team === i + 1).length;
-      return `<span class="tag ${g} ${c === 3 ? '' : 'warn'}">${TEAM_LETTERS[i]}팀 ${c}명</span>`;
-    }).join('') + (arr.some((p) => !p.team || p.team > n) ? `<span class="tag warn">미배정 ${arr.filter((p) => !p.team || p.team > n).length}명</span>` : '');
 
   const rows = list
     .map(
@@ -313,7 +301,6 @@ function viewPeople() {
           <option value="M" ${p.gender === 'M' ? 'selected' : ''}>남</option>
           <option value="F" ${p.gender === 'F' ? 'selected' : ''}>여</option></select></td>
         <td><input data-list="people" data-i="${i}" data-f="phone4" value="${esc(p.phone4)}" maxlength="4" inputmode="numeric" class="w-phone" placeholder="0000"></td>
-        <td><select data-list="people" data-i="${i}" data-f="team">${teamOptions(p.team, n)}</select></td>
         <td><button class="btn sm secondary" data-action="row-del" data-list="people" data-i="${i}">삭제</button></td>
       </tr>`,
     )
@@ -323,19 +310,18 @@ function viewPeople() {
     ${editorBar('people')}
     <section class="card">
       <div class="card-title">참가자 <span class="sub">남 ${men.length}명 · 여 ${women.length}명</span></div>
-      <p class="hint">로그인은 <b>이름 + 휴대폰 뒷번호 4자리</b>로 해요. <b>팀</b>은 파티 내내 함께 움직이는 동성 3인 그룹이에요 (자리 배치 탭에서 팀 단위로 조를 정해요).</p>
-      <div class="team-summary"><div>남자 ${teamSummary(men, 'men')}</div><div>여자 ${teamSummary(women, 'women')}</div></div>
+      <p class="hint">로그인은 <b>이름 + 휴대폰 뒷번호 4자리</b>로 해요. 라운드마다 앉을 조는 <b>자리 배치</b> 탭에서 사람마다 정해요.</p>
       <div class="table-wrap"><table class="grid">
-        <thead><tr><th>#</th><th>이름</th><th>성별</th><th>뒷번호</th><th>팀</th><th></th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="6" class="muted center">참가자가 없어요</td></tr>'}</tbody>
+        <thead><tr><th>#</th><th>이름</th><th>성별</th><th>뒷번호</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="5" class="muted center">참가자가 없어요</td></tr>'}</tbody>
       </table></div>
       <button class="btn secondary" data-action="row-add" data-list="people">+ 참가자 추가</button>
     </section>
     <section class="card">
       <details>
         <summary>엑셀/구글시트에서 한 번에 붙여넣기</summary>
-        <p class="hint">한 줄에 한 명씩 <code>이름, 성별, 휴대폰번호, 팀</code> 순서로 넣어 주세요. 쉼표나 탭으로 구분하고, 휴대폰번호는 전체를 넣어도 뒷 4자리만 써요. 팀은 A~${TEAM_LETTERS[n - 1]} (또는 1~${n}).</p>
-        <textarea id="bulk-people" rows="8" placeholder="김민준, 남, 010-1234-5678, A&#10;김서연, 여, 2201, A"></textarea>
+        <p class="hint">한 줄에 한 명씩 <code>이름, 성별, 휴대폰번호</code> 순서로 넣어 주세요. 쉼표나 탭으로 구분하고, 휴대폰번호는 전체를 넣어도 뒷 4자리만 써요.</p>
+        <textarea id="bulk-people" rows="8" placeholder="김민준, 남, 010-1234-5678&#10;김서연, 여, 2201"></textarea>
         <div class="row left">
           <button class="btn secondary" data-action="bulk" data-list="people" data-mode="replace">표 전체를 이 내용으로 바꾸기</button>
           <button class="btn secondary" data-action="bulk" data-list="people" data-mode="append">표 아래에 추가</button>
@@ -355,14 +341,6 @@ function editorBar(list) {
   </div>`;
 }
 
-function parseTeam(raw) {
-  const v = String(raw || '').trim().toUpperCase().replace(/^(남자|여자|남|여)\s*/, '').replace(/팀$/, '').trim();
-  if (!v) return null;
-  if (/^\d+$/.test(v)) return Number(v);
-  const idx = TEAM_LETTERS.indexOf(v);
-  return idx >= 0 ? idx + 1 : null;
-}
-
 function parsePeople(text) {
   const rows = [];
   const errors = [];
@@ -370,14 +348,14 @@ function parsePeople(text) {
     if (!line.trim()) return;
     const cols = line.split(/\t|,/).map((c) => c.trim());
     if (idx === 0 && /이름/.test(cols[0])) return; // 머리글
-    const [name, g, phone, team] = cols;
+    const [name, g, phone] = cols; // 뒤에 다른 칸(예전 팀 등)이 있어도 무시
     const gender = /^(남|남자|m|male)$/i.test(g || '') ? 'M' : /^(여|여자|f|female)$/i.test(g || '') ? 'F' : null;
     const phone4 = String(phone || '').replace(/\D/g, '').slice(-4);
     if (!name || !gender || phone4.length !== 4) {
       errors.push(`${idx + 1}번째 줄: ${line}`);
       return;
     }
-    rows.push({ id: null, name, gender, phone4, team: parseTeam(team) });
+    rows.push({ id: null, name, gender, phone4 });
   });
   return { rows, errors };
 }
@@ -445,49 +423,168 @@ function parseMissions(text) {
 }
 
 /* ───────────────────────── 자리 배치 ───────────────────────── */
+/* 라운드마다 사람마다 조를 정한다: round.seats = { 참가자 id: 조 번호 }. 같은 성별끼리 묶여 다니지 않는다. */
 
-function rotationTables(n, r) {
-  return Array.from({ length: n }, (_, t) => ({ men: ((((t - r) % n) + n) % n) + 1, women: t + 1 }));
+function pairKey(a, b) {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+/** 주어진 라운드들에서 두 사람이 같은 조에 앉은 횟수: Map(pairKey → 횟수) */
+function metCounts(rounds, people) {
+  const met = new Map();
+  rounds.forEach((r) => {
+    const byTable = {};
+    people.forEach((p) => {
+      const t = r.seats[p.id];
+      if (t) (byTable[t] ||= []).push(p.id);
+    });
+    Object.values(byTable).forEach((ids) => {
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          const k = pairKey(ids[i], ids[j]);
+          met.set(k, (met.get(k) || 0) + 1);
+        }
+      }
+    });
+  });
+  return met;
+}
+
+function shuffled(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** count 명을 n개 조에 고르게 나눈 정원. 남는 인원은 start 번째 조부터 한 명씩 */
+function capacities(count, n, start) {
+  const cap = Array(n).fill(Math.floor(count / n));
+  for (let k = 0; k < count % n; k++) cap[(start + k) % n] += 1;
+  return cap;
+}
+
+/**
+ * 한 라운드의 자리: 조마다 남녀 수를 고르게 맞추고, 앞 라운드에서 같은 조였던 사람과
+ * 다시 만나는 횟수가 가장 적은 배치를 무작위 시도 여러 번 중에서 고른다.
+ * 조당 인원이 조 개수보다 많으면 이성끼리 다시 만나는 건 피할 수 없어서, 동성끼리 다시 묶이는 걸 2배로 무겁게 쳐서 먼저 피한다.
+ */
+function makeRound(people, n, met) {
+  const gender = Object.fromEntries(people.map((p) => [p.id, p.gender]));
+  const penalty = (a, b) => (met.get(pairKey(a, b)) || 0) * (gender[a] === gender[b] ? 2 : 1);
+  const men = people.filter((p) => p.gender === 'M').length;
+  const women = people.length - men;
+  let best = {};
+  let bestCost = Infinity;
+  for (let attempt = 0; attempt < 200 && bestCost > 0; attempt++) {
+    // 남자의 남는 인원이 끝나는 조부터 여자의 남는 인원을 채워 조별 총인원도 고르게
+    const cap = { M: capacities(men, n, 0), F: capacities(women, n, men % n) };
+    const tables = Array.from({ length: n }, () => []);
+    const seats = {};
+    let cost = 0;
+    for (const p of shuffled(people)) {
+      const g = p.gender === 'M' ? 'M' : 'F';
+      let pick = -1;
+      let pickCost = Infinity;
+      for (const t of shuffled([...Array(n).keys()])) {
+        if (!cap[g][t]) continue;
+        const c = tables[t].reduce((sum, q) => sum + penalty(p.id, q), 0);
+        if (c < pickCost) {
+          pickCost = c;
+          pick = t;
+        }
+      }
+      cap[g][pick] -= 1;
+      tables[pick].push(p.id);
+      seats[p.id] = pick + 1;
+      cost += pickCost;
+    }
+    cost += improveBySwaps(people, tables, seats, penalty);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = seats;
+    }
+  }
+  return best;
+}
+
+/** 같은 성별 두 사람의 조를 맞바꿔 겹침이 줄어들면 바꾸기를 더 나아지지 않을 때까지 반복. 줄어든 만큼(음수)을 돌려준다 */
+function improveBySwaps(people, tables, seats, penalty) {
+  const costWith = (id, t, skip) => tables[t].reduce((sum, q) => (q === id || q === skip ? sum : sum + penalty(id, q)), 0);
+  let total = 0;
+  let improved = true;
+  while (improved) {
+    improved = false;
+    for (let i = 0; i < people.length; i++) {
+      for (let j = i + 1; j < people.length; j++) {
+        const p = people[i].id;
+        const q = people[j].id;
+        const a = seats[p] - 1;
+        const b = seats[q] - 1;
+        if (a === b || people[i].gender !== people[j].gender) continue;
+        const delta = costWith(p, b, q) + costWith(q, a, p) - costWith(p, a, q) - costWith(q, b, p);
+        if (delta >= 0) continue;
+        tables[a][tables[a].indexOf(p)] = q;
+        tables[b][tables[b].indexOf(q)] = p;
+        seats[p] = b + 1;
+        seats[q] = a + 1;
+        total += delta;
+        improved = true;
+      }
+    }
+  }
+  return total;
+}
+
+/** 라운드 수만큼 차례로 자리를 만든다 (앞 라운드들을 보고 겹침을 피함) */
+function generateSeating(people, n, count) {
+  const rounds = [];
+  for (let r = 0; r < count; r++) rounds.push({ seats: makeRound(people, n, metCounts(rounds, people)) });
+  return rounds.map((r) => r.seats);
+}
+
+function tableOptions(selected, n) {
+  return (
+    `<option value="" ${selected ? '' : 'selected'}>미배정</option>` +
+    Array.from({ length: n }, (_, i) => `<option value="${i + 1}" ${selected === i + 1 ? 'selected' : ''}>${i + 1}조</option>`).join('')
+  );
 }
 
 function seatsData() {
-  return drafts.seats ?? { teamCount: S.settings.teamCount, rounds: S.rounds };
+  return drafts.seats ?? { tableCount: S.settings.tableCount, rounds: S.rounds };
 }
 
 function viewSeats() {
   const d = seatsData();
-  const n = d.teamCount;
+  const n = d.tableCount;
   const people = S.participants;
-  const names = (g, t) => people.filter((p) => p.gender === g && p.team === t).map((p) => esc(p.name)).join(', ') || '<span class="muted">-</span>';
-  const unassigned = people.filter((p) => !p.team || p.team > n);
+  const byId = Object.fromEntries(people.map((p) => [p.id, p]));
+  const placed = (r, p) => Number.isInteger(r.seats[p.id]) && r.seats[p.id] >= 1 && r.seats[p.id] <= n;
+  const nameList = (list, g) => (list.length ? list.map((p) => `<span><i class="dot ${g}"></i>${esc(p.name)}</span>`).join('') : '<span class="muted">-</span>');
 
-  const teams = Array.from(
-    { length: n },
-    (_, i) => `<tr><td class="num">${TEAM_LETTERS[i]}팀</td><td>${names('M', i + 1)}</td><td>${names('F', i + 1)}</td></tr>`,
-  ).join('');
+  // 두 번 이상 같은 조가 되는 짝
+  const repeats = { mixed: 0, same: 0 };
+  metCounts(d.rounds, people).forEach((c, k) => {
+    if (c < 2) return;
+    const [a, b] = k.split('|');
+    repeats[byId[a].gender === byId[b].gender ? 'same' : 'mixed'] += 1;
+  });
 
   const rounds = d.rounds
     .map((r, ri) => {
-      const dup = (key) => {
-        const c = {};
-        r.tables.forEach((t) => {
-          c[t[key]] = (c[t[key]] || 0) + 1;
-        });
-        return new Set(Object.keys(c).filter((k) => c[k] > 1).map(Number));
-      };
-      const dupM = dup('men');
-      const dupW = dup('women');
-      const rows = r.tables
-        .map(
-          (t, ti) => `<tr>
-            <td class="num">${ti + 1}조</td>
-            <td><select class="${dupM.has(t.men) ? 'bad' : ''}" data-list="seats" data-r="${ri}" data-t="${ti}" data-f="men">${teamOptions(t.men, n, false)}</select>
-              <div class="mini-names">${names('M', t.men)}</div></td>
-            <td><select class="${dupW.has(t.women) ? 'bad' : ''}" data-list="seats" data-r="${ri}" data-t="${ti}" data-f="women">${teamOptions(t.women, n, false)}</select>
-              <div class="mini-names">${names('F', t.women)}</div></td>
-          </tr>`,
-        )
-        .join('');
+      const unassigned = people.filter((p) => !placed(r, p));
+      const tiles = Array.from({ length: n }, (_, t) => {
+        const at = people.filter((p) => r.seats[p.id] === t + 1);
+        const m = at.filter((p) => p.gender === 'M');
+        const w = at.filter((p) => p.gender !== 'M');
+        return `<div class="table-tile">
+          <div class="table-tile-head"><b>${t + 1}조</b><span class="sub">남 ${m.length} · 여 ${w.length}</span></div>
+          <div class="names">${nameList(m, 'men')}</div>
+          <div class="names">${nameList(w, 'women')}</div>
+        </div>`;
+      }).join('');
       const isCurrent = !drafts.seats && S.settings.currentRound === ri + 1;
       return `<section class="card round-card">
         <div class="round-head">
@@ -496,33 +593,45 @@ function viewSeats() {
           ${isCurrent ? '<span class="tag now">진행 중</span>' : ''}
           <button class="btn sm secondary" data-action="round-del" data-r="${ri}" ${d.rounds.length <= 1 ? 'disabled' : ''}>삭제</button>
         </div>
-        ${dupM.size || dupW.size ? '<p class="form-error">같은 팀이 두 조에 배치되었어요. 빨간 칸을 고쳐 주세요.</p>' : ''}
-        <div class="table-wrap"><table class="grid seats">
-          <thead><tr><th>조</th><th>남자팀</th><th>여자팀</th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table></div>
+        ${unassigned.length ? `<p class="form-error">조가 없는 참가자: ${unassigned.map((p) => esc(p.name)).join(', ')}</p>` : ''}
+        <div class="tables">${tiles}</div>
       </section>`;
     })
+    .join('');
+
+  const matrix = people
+    .map(
+      (p, i) => `<tr>
+        <td class="num">${i + 1}</td>
+        <td class="nowrap"><i class="dot ${p.gender === 'M' ? 'men' : 'women'}"></i>${esc(p.name)}</td>
+        ${d.rounds
+          .map((r, ri) => `<td><select class="${placed(r, p) ? '' : 'bad'}" data-list="seats" data-r="${ri}" data-p="${esc(p.id)}" data-f="seat">${tableOptions(r.seats[p.id], n)}</select></td>`)
+          .join('')}
+      </tr>`,
+    )
     .join('');
 
   return `
     ${editorBar('seats')}
     <section class="card">
-      <div class="card-title">팀 구성 <span class="sub">참가자 탭에서 바꿀 수 있어요</span></div>
-      ${unassigned.length ? `<p class="form-error">팀이 없는 참가자: ${unassigned.map((p) => esc(p.name)).join(', ')}</p>` : ''}
-      <div class="table-wrap"><table class="grid"><thead><tr><th>팀</th><th>남자</th><th>여자</th></tr></thead><tbody>${teams}</tbody></table></div>
-    </section>
-    <section class="card">
-      <div class="card-title">자동 순환 배치</div>
-      <p class="hint">여자팀은 같은 조에 머물고, 남자팀이 라운드마다 다음 조로 한 칸씩 이동하는 배치를 만들어요. 만든 뒤 아래에서 조마다 직접 바꿀 수 있어요.</p>
+      <div class="card-title">자동 배치</div>
+      <p class="hint">라운드마다 조별 남녀 수를 고르게 맞추고, 앞 라운드에서 같은 조였던 사람(이성·동성 모두)과는 되도록 다시 만나지 않게 섞어요. 만든 뒤 아래 표에서 사람마다 직접 바꿀 수 있어요.</p>
       <div class="form-grid">
-        <label>조 개수<input id="gen-teams" type="number" min="1" max="${TEAM_LETTERS.length}" value="${n}"></label>
+        <label>조 개수<input id="gen-tables" type="number" min="1" max="${MAX_TABLES}" value="${n}"></label>
         <label>라운드 수<input id="gen-rounds" type="number" min="1" max="20" value="${d.rounds.length || 3}"></label>
       </div>
-      <button class="btn secondary" data-action="generate">순환 배치 만들기</button>
+      <button class="btn secondary" data-action="generate">자동 배치 만들기</button>
     </section>
     ${rounds}
-    <button class="btn secondary block" data-action="round-add">+ 라운드 추가</button>`;
+    <button class="btn secondary block" data-action="round-add">+ 라운드 추가</button>
+    <section class="card">
+      <div class="card-title">사람별 배치 <span class="sub">조 ${n}개</span></div>
+      <p class="hint">두 번 이상 같은 조가 되는 짝: <b>이성 ${repeats.mixed}쌍 · 동성 ${repeats.same}쌍</b></p>
+      <div class="table-wrap"><table class="grid">
+        <thead><tr><th>#</th><th>이름</th>${d.rounds.map((r) => `<th>${esc(r.label)}</th>`).join('')}</tr></thead>
+        <tbody>${matrix || `<tr><td colspan="${d.rounds.length + 2}" class="muted center">참가자가 없어요</td></tr>`}</tbody>
+      </table></div>
+    </section>`;
 }
 
 /* ───────────────────────── 빙고 현황 ───────────────────────── */
@@ -668,7 +777,7 @@ async function spin(el, names, ms) {
 
 function ensureDraft(list) {
   if (!drafts[list]) {
-    const src = list === 'people' ? S.participants : list === 'missions' ? S.missions : { teamCount: S.settings.teamCount, rounds: S.rounds };
+    const src = list === 'people' ? S.participants : list === 'missions' ? S.missions : { tableCount: S.settings.tableCount, rounds: S.rounds };
     drafts[list] = structuredClone(src);
   }
   return drafts[list];
@@ -683,10 +792,11 @@ function onInput(e) {
   if (list === 'seats') {
     const round = d.rounds[Number(el.dataset.r)];
     if (f === 'label' || f === 'time') round[f] = el.value;
-    else round.tables[Number(el.dataset.t)][f] = Number(el.value);
+    else if (el.value) round.seats[el.dataset.p] = Number(el.value);
+    else delete round.seats[el.dataset.p];
   } else {
     const row = d[Number(el.dataset.i)];
-    row[f] = el.type === 'checkbox' ? el.checked : f === 'team' ? (el.value ? Number(el.value) : null) : el.value;
+    row[f] = el.type === 'checkbox' ? el.checked : el.value;
   }
   if (el.tagName === 'SELECT') renderView();
   else {
@@ -764,7 +874,7 @@ async function onClick(e) {
         }
         break;
       case 'row-add':
-        ensureDraft(list).push(list === 'people' ? { id: null, name: '', gender: 'M', phone4: '', team: null } : { id: null, level: '하', text: '', together: true });
+        ensureDraft(list).push(list === 'people' ? { id: null, name: '', gender: 'M', phone4: '' } : { id: null, level: '하', text: '', together: true });
         renderView();
         root.querySelector(`tbody tr:last-child input`)?.focus();
         break;
@@ -787,7 +897,7 @@ async function onClick(e) {
         break;
       case 'round-add': {
         const d = ensureDraft('seats');
-        d.rounds.push({ label: `${d.rounds.length + 1}라운드`, time: '', tables: rotationTables(d.teamCount, d.rounds.length) });
+        d.rounds.push({ label: `${d.rounds.length + 1}라운드`, time: '', seats: makeRound(S.participants, d.tableCount, metCounts(d.rounds, S.participants)) });
         renderView();
         break;
       }
@@ -865,19 +975,19 @@ async function saveDraft(list) {
 }
 
 async function generateSeats() {
-  const n = Number(root.querySelector('#gen-teams').value);
+  const n = Number(root.querySelector('#gen-tables').value);
   const count = Number(root.querySelector('#gen-rounds').value);
-  if (!Number.isInteger(n) || n < 1 || n > TEAM_LETTERS.length) throw new Error(`조 개수는 1~${TEAM_LETTERS.length} 사이로 입력해 주세요.`);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_TABLES) throw new Error(`조 개수는 1~${MAX_TABLES} 사이로 입력해 주세요.`);
   if (!Number.isInteger(count) || count < 1 || count > 20) throw new Error('라운드 수는 1~20 사이로 입력해 주세요.');
-  if (count > n) toast('라운드 수가 조 개수보다 많으면 같은 팀끼리 다시 만나게 돼요.');
-  if (!(await confirmDialog('지금 자리 배치를 순환 배치로 덮어쓸까요?\n(‘저장’을 눌러야 적용돼요)', { okText: '만들기' }))) return;
+  if (!(await confirmDialog('지금 자리 배치를 새 자동 배치로 덮어쓸까요?\n(‘저장’을 눌러야 적용돼요)', { okText: '만들기' }))) return;
   const prev = seatsData().rounds;
+  const seating = generateSeating(S.participants, n, count);
   drafts.seats = {
-    teamCount: n,
-    rounds: Array.from({ length: count }, (_, r) => ({
+    tableCount: n,
+    rounds: seating.map((seats, r) => ({
       label: prev[r]?.label || `${r + 1}라운드`,
       time: prev[r]?.time || '',
-      tables: rotationTables(n, r),
+      seats,
     })),
   };
   renderView();

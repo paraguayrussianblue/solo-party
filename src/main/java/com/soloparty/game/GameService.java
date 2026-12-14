@@ -16,7 +16,6 @@ import com.soloparty.domain.Repositories.PartyRoundRepository;
 import com.soloparty.domain.Repositories.SettingsRepository;
 import com.soloparty.domain.Repositories.UserSessionRepository;
 import com.soloparty.domain.Repositories.VerificationRepository;
-import com.soloparty.domain.SeatTable;
 import com.soloparty.domain.Settings;
 import com.soloparty.domain.UserSession;
 import com.soloparty.domain.Verification;
@@ -379,7 +378,6 @@ public class GameService {
     public void saveParticipants(Inputs.ParticipantList body) {
         if (body == null || body.participants() == null) throw ApiException.badRequest("참가자 목록이 필요해요.");
         atomicallyRun(() -> {
-            int teamCount = settings().getTeamCount();
             List<Participant> existing = participantRepo.findAll();
             Map<String, Participant> byId = new HashMap<>();
             Map<String, Participant> byKey = new HashMap<>();
@@ -398,14 +396,10 @@ public class GameService {
                 String name = raw == null || raw.name() == null ? "" : raw.name().trim();
                 String gender = raw == null ? null : raw.gender();
                 String phone4 = raw == null || raw.phone4() == null ? "" : raw.phone4().trim();
-                Integer team = raw == null ? null : raw.team();
                 if (name.isEmpty()) throw ApiException.badRequest(row + ": 이름이 비어 있어요.");
                 if (name.length() > 20) throw ApiException.badRequest(row + ": 이름이 너무 길어요.");
                 if (!"M".equals(gender) && !"F".equals(gender)) throw ApiException.badRequest(row + "(" + name + "): 성별을 선택해 주세요.");
                 if (!phone4.matches("\\d{4}")) throw ApiException.badRequest(row + "(" + name + "): 휴대폰 뒷번호는 숫자 4자리여야 해요.");
-                if (team != null && (team < 1 || team > teamCount)) {
-                    throw ApiException.badRequest(row + "(" + name + "): 팀은 A~" + GameRules.TEAM_LETTERS.charAt(teamCount - 1) + " 중 하나여야 해요.");
-                }
                 String key = normName(name) + "|" + phone4;
                 if (!seen.add(key)) throw ApiException.badRequest(name + "(" + phone4 + ") 참가자가 중복되었어요. 이름이 같다면 뒷번호가 달라야 해요.");
 
@@ -415,8 +409,8 @@ public class GameService {
                     Participant match = byKey.get(key);
                     if (match != null && !usedIds.contains(match.getId())) p = match;
                 }
-                if (p == null) p = new Participant(Tokens.id("p"), i, name, gender, phone4, team);
-                else p.update(i, name, gender, phone4, team);
+                if (p == null) p = new Participant(Tokens.id("p"), i, name, gender, phone4);
+                else p.update(i, name, gender, phone4);
                 usedIds.add(p.getId());
                 out.add(p);
             }
@@ -468,27 +462,35 @@ public class GameService {
         if (body == null || body.rounds() == null || body.rounds().size() > 20) {
             throw ApiException.badRequest("라운드는 1~20개까지 만들 수 있어요.");
         }
-        int teamCount = body.teamCount() == null ? 0 : body.teamCount();
-        List<PartyRound> rounds = new ArrayList<>();
-        List<GameRules.RoundPlan> plans = new ArrayList<>();
-        for (int i = 0; i < body.rounds().size(); i++) {
-            Inputs.RoundInput r = body.rounds().get(i);
-            String label = clip(r == null ? null : r.label(), 20);
-            if (label.isEmpty()) label = (i + 1) + "라운드";
-            List<SeatTable> tables = r == null || r.tables() == null ? List.of() : r.tables().stream()
-                    .map(t -> new SeatTable(t == null || t.men() == null ? 0 : t.men(), t == null || t.women() == null ? 0 : t.women()))
-                    .toList();
-            plans.add(new GameRules.RoundPlan(label, tables));
-            rounds.add(new PartyRound(i, label, clip(r == null ? null : r.time(), 30), tables));
+        if (body.rounds().isEmpty()) throw ApiException.badRequest("라운드가 최소 1개 있어야 해요.");
+        int tableCount = body.tableCount() == null ? 0 : body.tableCount();
+        if (tableCount < 1 || tableCount > GameRules.MAX_TABLES) {
+            throw ApiException.badRequest("조 개수는 1~" + GameRules.MAX_TABLES + " 사이여야 해요.");
         }
-        String problem = GameRules.validateRounds(plans, teamCount);
-        if (problem != null) throw ApiException.badRequest(problem);
         atomicallyRun(() -> {
+            Set<String> ids = new HashSet<>();
+            participantRepo.findAll().forEach(p -> ids.add(p.getId()));
+            List<PartyRound> rounds = new ArrayList<>();
+            for (int i = 0; i < body.rounds().size(); i++) {
+                Inputs.RoundInput r = body.rounds().get(i);
+                String label = clip(r == null ? null : r.label(), 20);
+                if (label.isEmpty()) label = (i + 1) + "라운드";
+                // 그사이 삭제된 참가자와 미배정(null)은 빼고 저장
+                Map<String, Integer> seats = new HashMap<>();
+                if (r != null && r.seats() != null) {
+                    r.seats().forEach((id, t) -> {
+                        if (t != null && ids.contains(id)) seats.put(id, t);
+                    });
+                }
+                String problem = GameRules.validateSeats(label, seats, tableCount);
+                if (problem != null) throw ApiException.badRequest(problem);
+                rounds.add(new PartyRound(i, label, clip(r == null ? null : r.time(), 30), seats));
+            }
             roundRepo.deleteAll();
             roundRepo.flush();
             roundRepo.saveAll(rounds);
             Settings s = settings();
-            s.setTeamCount(teamCount);
+            s.setTableCount(tableCount);
             // 라운드가 있으면 항상 1라운드 이상 (자리 공개 전 단계는 입장 대기 화면이 대신한다)
             s.setCurrentRound(rounds.isEmpty() ? 0 : Math.max(1, Math.min(s.getCurrentRound(), rounds.size())));
         });

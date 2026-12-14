@@ -273,10 +273,9 @@ class ApiFlowTest {
             row.put("name", p.get("name").asString());
             row.put("gender", p.get("gender").asString());
             row.put("phone4", p.get("phone4").asString());
-            row.put("team", p.get("team").asInt());
             people.add(row);
         }
-        people.add(Map.of("name", "새참가자", "gender", "F", "phone4", "9999", "team", 1));
+        people.add(Map.of("name", "새참가자", "gender", "F", "phone4", "9999"));
         assertThat(call("PUT", "/api/admin/participants", admin, Map.of("participants", people)).status()).isEqualTo(200);
         JsonNode afterP = get("/api/admin/state", admin).body().get("participants");
         assertThat(afterP.size()).isEqualTo(31);
@@ -285,7 +284,7 @@ class ApiFlowTest {
 
         // 중복 참가자 거부
         List<Map<String, Object>> dup = new ArrayList<>(people);
-        dup.add(Map.of("name", "새참가자", "gender", "F", "phone4", "9999", "team", 1));
+        dup.add(Map.of("name", "새참가자", "gender", "F", "phone4", "9999"));
         assertThat(call("PUT", "/api/admin/participants", admin, Map.of("participants", dup)).status()).isEqualTo(400);
 
         // 미션 추가: 기존 미션 id 유지
@@ -301,23 +300,40 @@ class ApiFlowTest {
         assertThat(call("PUT", "/api/admin/missions", admin,
                 Map.of("missions", List.of(Map.of("level", "최상", "text", "x")))).status()).isEqualTo(400);
 
-        // 자리 배치: 같은 팀 중복은 거부, 정상 배치는 저장
+        // 자리 배치: 사람마다 자유롭게 조를 정한다 (같은 팀이었던 동성도 갈라 앉을 수 있음)
+        String a = login("김민준", "1101");
+        String partnerId = before.at("/participants/5/id").asString(); // 1라운드에 김민준과 같은 조였던 남자
+        String meId = before.at("/participants/0/id").asString();
+        assertThat(before.at("/rounds/0/seats/" + partnerId).asInt()).isEqualTo(before.at("/rounds/0/seats/" + meId).asInt());
         List<Map<String, Object>> rounds = new ArrayList<>();
         for (JsonNode r : before.get("rounds")) {
-            List<Map<String, Integer>> tables = new ArrayList<>();
-            for (JsonNode t : r.get("tables")) tables.add(Map.of("men", t.get("men").asInt(), "women", t.get("women").asInt()));
-            rounds.add(Map.of("label", r.get("label").asString(), "time", r.get("time").asString(), "tables", tables));
+            Map<String, Integer> seats = new LinkedHashMap<>();
+            r.get("seats").properties().forEach(e -> seats.put(e.getKey(), e.getValue().asInt()));
+            rounds.add(new LinkedHashMap<>(Map.of("label", r.get("label").asString(), "time", r.get("time").asString(), "seats", seats)));
         }
-        Res ok = call("PUT", "/api/admin/rounds", admin, Map.of("teamCount", 5, "rounds", rounds.subList(0, 2)));
-        assertThat(ok.status()).isEqualTo(200);
-        assertThat(get("/api/admin/state", admin).body().get("rounds").size()).isEqualTo(2);
-
         @SuppressWarnings("unchecked")
-        List<Map<String, Integer>> firstTables = new ArrayList<>((List<Map<String, Integer>>) rounds.get(0).get("tables"));
-        firstTables.set(0, Map.of("men", firstTables.get(1).get("men"), "women", 1));
-        Res bad = call("PUT", "/api/admin/rounds", admin,
-                Map.of("teamCount", 5, "rounds", List.of(Map.of("label", "1라운드", "time", "", "tables", firstTables))));
+        Map<String, Integer> first = (Map<String, Integer>) rounds.get(0).get("seats");
+        first.put(meId, 4);
+        first.put(partnerId, 2);
+        first.put("p-없는참가자", 1); // 삭제된 참가자는 조용히 무시
+        Res ok = call("PUT", "/api/admin/rounds", admin, Map.of("tableCount", 5, "rounds", rounds.subList(0, 2)));
+        assertThat(ok.status()).as(String.valueOf(ok.body())).isEqualTo(200);
+        JsonNode saved = get("/api/admin/state", admin).body().get("rounds");
+        assertThat(saved.size()).isEqualTo(2);
+        assertThat(saved.at("/0/seats/" + meId).asInt()).isEqualTo(4);
+        assertThat(saved.at("/0/seats/" + partnerId).asInt()).isEqualTo(2);
+        assertThat(saved.at("/0/seats").has("p-없는참가자")).isFalse();
+
+        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("currentRound", 1)).status()).isEqualTo(200);
+        JsonNode seating = get("/api/state", a).body().get("seating");
+        assertThat(seating.get("myTable").asInt()).isEqualTo(4);
+        assertThat(seating.at("/round/tables/3/men").toString()).contains("김민준");
+        assertThat(seating.at("/round/tables/3/men").toString()).doesNotContain(before.at("/participants/5/name").asString());
+
+        // 조 개수를 벗어난 번호는 거부
+        first.put(meId, 6);
+        Res bad = call("PUT", "/api/admin/rounds", admin, Map.of("tableCount", 5, "rounds", rounds.subList(0, 1)));
         assertThat(bad.status()).isEqualTo(400);
-        assertThat(bad.body().get("error").asString()).contains("두 번");
+        assertThat(bad.body().get("error").asString()).contains("1~5");
     }
 }

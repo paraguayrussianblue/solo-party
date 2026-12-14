@@ -20,7 +20,9 @@ public class Settings {
     @Column(name = "party_date")
     private String date;
 
-    private int teamCount;
+    /** 조(테이블) 개수. 예전 이름의 컬럼을 그대로 쓴다 */
+    @Column(name = "team_count")
+    private int tableCount;
 
     /** 1.. = 진행 중인 라운드 (라운드가 하나도 없을 때만 0) */
     private int currentRound;
@@ -39,8 +41,8 @@ public class Settings {
     public void setTitle(String title) { this.title = title; }
     public String getDate() { return date; }
     public void setDate(String date) { this.date = date; }
-    public int getTeamCount() { return teamCount; }
-    public void setTeamCount(int teamCount) { this.teamCount = teamCount; }
+    public int getTableCount() { return tableCount; }
+    public void setTableCount(int tableCount) { this.tableCount = tableCount; }
     public int getCurrentRound() { return currentRound; }
     public void setCurrentRound(int currentRound) { this.currentRound = currentRound; }
     public boolean isBingoLocked() { return bingoLocked; }

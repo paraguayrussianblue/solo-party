@@ -32,7 +32,7 @@ public final class Views {
     }
 
     public record Seating(int currentRound, int roundCount, RoundView round, Integer myTable,
-                          List<HistoryItem> history, String teamLabel, List<String> teammates) {
+                          List<HistoryItem> history) {
     }
 
     public record RoundView(int no, String label, String time, List<TableView> tables) {
@@ -85,20 +85,18 @@ public final class Views {
                              List<BingoRow> bingo, AdminLottery lottery, Stats stats, String publicUrl) {
     }
 
-    public record SettingsView(String title, String date, int teamCount, int currentRound,
+    public record SettingsView(String title, String date, int tableCount, int currentRound,
                                boolean bingoLocked, boolean partyOpen) {
     }
 
-    public record ParticipantRow(String id, String name, String gender, String phone4, Integer team) {
+    public record ParticipantRow(String id, String name, String gender, String phone4) {
     }
 
     public record MissionRow(String id, String level, String text, boolean together) {
     }
 
-    public record RoundRow(String label, String time, List<TableRow> tables) {
-    }
-
-    public record TableRow(int men, int women) {
+    /** seats: 참가자 id → 조 번호 */
+    public record RoundRow(String label, String time, Map<String, Integer> seats) {
     }
 
     public record BingoRow(String id, String name, String gender, int count, List<Integer> marked,

@@ -1,6 +1,7 @@
 package com.soloparty.game;
 
 import java.util.List;
+import java.util.Map;
 
 /** API 요청 본문 */
 public final class Inputs {
@@ -26,7 +27,7 @@ public final class Inputs {
     public record ParticipantList(List<ParticipantInput> participants) {
     }
 
-    public record ParticipantInput(String id, String name, String gender, String phone4, Integer team) {
+    public record ParticipantInput(String id, String name, String gender, String phone4) {
     }
 
     public record MissionList(List<MissionInput> missions) {
@@ -36,13 +37,11 @@ public final class Inputs {
     public record MissionInput(String id, String level, String text, Boolean together) {
     }
 
-    public record RoundList(Integer teamCount, List<RoundInput> rounds) {
+    public record RoundList(Integer tableCount, List<RoundInput> rounds) {
     }
 
-    public record RoundInput(String label, String time, List<TableInput> tables) {
-    }
-
-    public record TableInput(Integer men, Integer women) {
+    /** seats: 참가자 id → 조 번호. 빠진 참가자는 미배정 */
+    public record RoundInput(String label, String time, Map<String, Integer> seats) {
     }
 
     /** 관리자 설정 변경. 보낸 항목만 바뀐다. */

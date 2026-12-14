@@ -68,25 +68,21 @@ public final class StateViews {
         PartyRound round = cur > 0 ? s.rounds().get(cur - 1) : null;
         Views.RoundView roundView = null;
         if (round != null) {
-            List<Views.TableView> tables = IntStream.range(0, round.getTables().size()).mapToObj(i -> {
-                var t = round.getTables().get(i);
-                return new Views.TableView(i + 1,
-                        s.membersOf(true, t.getMen()).stream().map(person).toList(),
-                        s.membersOf(false, t.getWomen()).stream().map(person).toList());
+            List<Views.TableView> tables = IntStream.rangeClosed(1, st.getTableCount()).mapToObj(no -> {
+                List<Participant> at = s.participants().stream()
+                        .filter(p -> Integer.valueOf(no).equals(round.tableOf(p.getId()))).toList();
+                return new Views.TableView(no,
+                        at.stream().filter(Participant::isMale).map(person).toList(),
+                        at.stream().filter(p -> !p.isMale()).map(person).toList());
             }).toList();
             roundView = new Views.RoundView(cur, round.getLabel(), round.getTime(), tables);
         }
         List<Views.HistoryItem> history = IntStream.range(0, Math.max(0, cur - 1)).mapToObj(i -> {
             PartyRound r = s.rounds().get(i);
-            return new Views.HistoryItem(i + 1, r.getLabel(), r.getTime(),
-                    GameRules.tableNoFor(r.getTables(), me.isMale(), me.getTeam()));
+            return new Views.HistoryItem(i + 1, r.getLabel(), r.getTime(), r.tableOf(me.getId()));
         }).toList();
-        List<String> teammates = me.getTeam() == null ? List.of()
-                : s.membersOf(me.isMale(), me.getTeam()).stream()
-                .filter(p -> !p.getId().equals(me.getId())).map(Participant::getName).toList();
         Views.Seating seating = new Views.Seating(cur, s.rounds().size(), roundView,
-                round == null ? null : GameRules.tableNoFor(round.getTables(), me.isMale(), me.getTeam()),
-                history, GameRules.teamLabel(me.getGender(), me.getTeam()), teammates);
+                round == null ? null : round.tableOf(me.getId()), history);
 
         Board b = s.boardOf(me.getId());
         Map<String, Verification> mine = b.verifications().stream()
@@ -151,15 +147,17 @@ public final class StateViews {
         ids.retainAll(loggedInIds);
 
         return new Views.AdminState(
-                new Views.SettingsView(st.getTitle(), st.getDate(), st.getTeamCount(), st.getCurrentRound(),
+                new Views.SettingsView(st.getTitle(), st.getDate(), st.getTableCount(), st.getCurrentRound(),
                         st.isBingoLocked(), st.isPartyOpen()),
                 GameRules.BOARD, GameRules.LEVELS, GameRules.PRIZES,
                 s.participants().stream()
-                        .map(p -> new Views.ParticipantRow(p.getId(), p.getName(), p.getGender(), p.getPhone4(), p.getTeam()))
+                        .map(p -> new Views.ParticipantRow(p.getId(), p.getName(), p.getGender(), p.getPhone4()))
                         .toList(),
                 s.missions().stream().map(m -> new Views.MissionRow(m.getId(), m.getLevel(), m.getText(), m.isTogether())).toList(),
                 s.rounds().stream().map(r -> new Views.RoundRow(r.getLabel(), r.getTime(),
-                        r.getTables().stream().map(t -> new Views.TableRow(t.getMen(), t.getWomen())).toList())).toList(),
+                        r.getSeats().entrySet().stream()
+                                .filter(e -> s.participantById().containsKey(e.getKey()))
+                                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))).toList(),
                 bingo,
                 new Views.AdminLottery(ls.started(), ls.done(), ls.nextRank(), pool, draws),
                 new Views.Stats(s.participants().size(),

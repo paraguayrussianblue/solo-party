@@ -9,13 +9,13 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OrderColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Table;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
-/** 라운드 하나의 자리 배치. tables[i] = (i+1)조 */
+/** 라운드 하나의 자리 배치. seats[참가자 id] = 조 번호 (1부터). 없으면 미배정 */
 @Entity
 @Table(name = "party_round")
 public class PartyRound {
@@ -33,23 +33,29 @@ public class PartyRound {
     private String time;
 
     @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "round_table", joinColumns = @JoinColumn(name = "round_id"))
-    @OrderColumn(name = "table_index")
-    private List<SeatTable> tables = new ArrayList<>();
+    @CollectionTable(name = "round_seat", joinColumns = @JoinColumn(name = "round_id"))
+    @MapKeyColumn(name = "participant_id", length = 40)
+    @Column(name = "table_no")
+    private Map<String, Integer> seats = new HashMap<>();
 
     protected PartyRound() {
     }
 
-    public PartyRound(int position, String label, String time, List<SeatTable> tables) {
+    public PartyRound(int position, String label, String time, Map<String, Integer> seats) {
         this.position = position;
         this.label = label;
         this.time = time;
-        this.tables = new ArrayList<>(tables);
+        this.seats = new HashMap<>(seats);
     }
 
     public Long getId() { return id; }
     public int getPosition() { return position; }
     public String getLabel() { return label; }
     public String getTime() { return time; }
-    public List<SeatTable> getTables() { return tables; }
+    public Map<String, Integer> getSeats() { return seats; }
+
+    /** 이 라운드에서 참가자가 앉는 조 번호. 미배정이면 null */
+    public Integer tableOf(String participantId) {
+        return seats.get(participantId);
+    }
 }

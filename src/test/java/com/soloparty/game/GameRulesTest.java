@@ -1,6 +1,6 @@
 package com.soloparty.game;
 
-import com.soloparty.domain.SeatTable;
+import com.soloparty.domain.Participant;
 import com.soloparty.domain.Verification;
 import com.soloparty.game.GameRules.PoolEntry;
 import org.junit.jupiter.api.Test;
@@ -52,27 +52,40 @@ class GameRulesTest {
         assertThat(b.available()).containsEntry("중", 2).containsEntry("상", 1).containsEntry("하", 4);
     }
 
-    @Test
-    void 자동_순환은_여자팀_고정_남자팀_한칸씩_이동하고_다시_만나지_않는다() {
-        List<List<SeatTable>> rounds = List.of(
-                GameRules.rotationTables(5, 0), GameRules.rotationTables(5, 1), GameRules.rotationTables(5, 2));
-        assertThat(GameRules.validateRounds(rounds.stream().map(t -> new GameRules.RoundPlan("r", t)).toList(), 5)).isNull();
-        for (int men = 1; men <= 5; men++) {
-            Set<Integer> met = new HashSet<>();
-            for (List<SeatTable> r : rounds) met.add(GameRules.tableNoFor(r, true, men) == null ? -1 : r.get(GameRules.tableNoFor(r, true, men) - 1).getWomen());
-            assertThat(met).hasSize(3);
-        }
-        // 남자 A팀: 1조 → 2조 → 3조
-        assertThat(rounds.stream().map(r -> GameRules.tableNoFor(r, true, 1)).toList()).containsExactly(1, 2, 3);
-        // 여자 A팀은 계속 1조
-        assertThat(rounds.stream().map(r -> GameRules.tableNoFor(r, false, 1)).toList()).containsExactly(1, 1, 1);
+    private static List<Participant> people(int men, int women) {
+        List<Participant> list = new ArrayList<>();
+        for (int i = 0; i < men; i++) list.add(new Participant("m" + i, list.size(), "남" + i, "M", "1" + (100 + i)));
+        for (int i = 0; i < women; i++) list.add(new Participant("w" + i, list.size(), "여" + i, "F", "2" + (100 + i)));
+        return list;
     }
 
     @Test
-    void 같은_팀_중복_배치를_잡아낸다() {
-        List<SeatTable> tables = new ArrayList<>(GameRules.rotationTables(5, 1));
-        tables.set(0, new SeatTable(tables.get(1).getMen(), tables.get(0).getWomen()));
-        assertThat(GameRules.validateRounds(List.of(new GameRules.RoundPlan("1라운드", tables)), 5)).contains("두 번");
+    void 기본_배치는_조마다_남녀가_고르고_같은_조였던_동성은_다음_라운드에_흩어진다() {
+        List<Participant> people = people(15, 15);
+        List<Map<String, Integer>> rounds = List.of(
+                GameRules.defaultSeats(people, 5, 0), GameRules.defaultSeats(people, 5, 1), GameRules.defaultSeats(people, 5, 2));
+        for (Map<String, Integer> seats : rounds) {
+            assertThat(seats).hasSize(30);
+            assertThat(GameRules.validateSeats("r", seats, 5)).isNull();
+            for (int t = 1; t <= 5; t++) {
+                int table = t;
+                assertThat(people.stream().filter(p -> p.isMale() && seats.get(p.getId()) == table).count()).isEqualTo(3);
+                assertThat(people.stream().filter(p -> !p.isMale() && seats.get(p.getId()) == table).count()).isEqualTo(3);
+            }
+        }
+        // 1라운드에 같은 조였던 남자 3명(m0, m5, m10)은 2·3라운드에 모두 다른 조
+        for (int r = 1; r < 3; r++) {
+            Map<String, Integer> seats = rounds.get(r);
+            Set<Integer> tables = new HashSet<>(List.of(seats.get("m0"), seats.get("m5"), seats.get("m10")));
+            assertThat(tables).hasSize(3);
+        }
+    }
+
+    @Test
+    void 범위를_벗어난_조_번호를_잡아낸다() {
+        assertThat(GameRules.validateSeats("1라운드", Map.of("a", 1, "b", 5), 5)).isNull();
+        assertThat(GameRules.validateSeats("1라운드", Map.of("a", 6), 5)).contains("1~5");
+        assertThat(GameRules.validateSeats("1라운드", Map.of("a", 0), 5)).contains("1~5");
     }
 
     @Test

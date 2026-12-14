@@ -236,11 +236,6 @@ function namesLine(list, g) {
 
 function viewSeat(s) {
   const st = s.seating;
-  const teamCard = `
-    <section class="card">
-      <div class="card-head"><h2>함께 이동하는 팀</h2><span class="card-meta">${esc(st.teamLabel)}</span></div>
-      <p class="card-text">${st.teammates.length ? `${st.teammates.map(esc).join(', ')}님과 파티 내내 함께 자리를 옮겨요.` : '아직 팀이 정해지지 않았어요.'}</p>
-    </section>`;
 
   if (!st.round) {
     return `
@@ -248,8 +243,7 @@ function viewSeat(s) {
         <p class="eyebrow">자리 배치</p>
         <h1>자리는 곧<br>공개돼요</h1>
         <p class="lead">진행자의 안내를 기다려 주세요.</p>
-      </section>
-      ${teamCard}`;
+      </section>`;
   }
 
   const steps = Array.from({ length: st.roundCount }, (_, i) => {
@@ -306,7 +300,6 @@ function viewSeat(s) {
       <div class="card-head"><h2>전체 자리</h2><span class="card-meta"><i class="dot men"></i>남 <i class="dot women"></i>여</span></div>
       <div class="tables">${tables}</div>
     </section>
-    ${teamCard}
     ${history}`;
 }
 

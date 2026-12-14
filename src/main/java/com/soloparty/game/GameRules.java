@@ -1,10 +1,9 @@
 package com.soloparty.game;
 
-import com.soloparty.domain.SeatTable;
+import com.soloparty.domain.Participant;
 import com.soloparty.domain.Verification;
 
 import java.text.Normalizer;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,8 +50,8 @@ public final class GameRules {
     /** 추첨 순서: 3등 3회 → 2등 2회 → 1등 1회 */
     public static final List<Integer> PRIZES = List.of(3, 3, 3, 2, 2, 1);
 
-    public static final String TEAM_LETTERS = "ABCDEFGHIJ";
-    public static final int MAX_TEAMS = TEAM_LETTERS.length();
+    /** 조(테이블) 개수 상한 */
+    public static final int MAX_TABLES = 10;
 
 
     public static boolean isCell(Integer cell) {
@@ -62,11 +61,6 @@ public final class GameRules {
     /** 로그인 비교용 이름: 유니코드 정규화 + 공백 제거 */
     public static String normName(String s) {
         return s == null ? "" : Normalizer.normalize(s, Normalizer.Form.NFC).replaceAll("\\s+", "");
-    }
-
-    public static String teamLabel(String gender, Integer team) {
-        if (team == null) return "미배정";
-        return ("M".equals(gender) ? "남자 " : "여자 ") + TEAM_LETTERS.charAt(team - 1) + "팀";
     }
 
     /* ───────────── 빙고 ───────────── */
@@ -106,49 +100,26 @@ public final class GameRules {
     /* ───────────── 자리 ───────────── */
 
     /**
-     * 기본 순환 배치: 여자팀은 자기 번호의 조에 머물고, 남자팀이 라운드마다 다음 조로 한 칸씩 이동.
-     * (남자 i팀은 r 라운드에 (i + r)조)
+     * 더미 데이터용 기본 배치. 성별마다 i번째 사람이 1라운드에 (i % 조 개수 + 1)조에 앉고,
+     * 라운드마다 무리(i / 조 개수)별로 다른 칸 수만큼 이동해 같은 조였던 사람들이 흩어진다.
+     * 실제 배치는 관리자 화면의 '자동 배치'(admin.js generateSeating)로 만든다.
      */
-    public static List<SeatTable> rotationTables(int teamCount, int roundIndex) {
-        List<SeatTable> tables = new ArrayList<>();
-        for (int t = 0; t < teamCount; t++) {
-            tables.add(new SeatTable(Math.floorMod(t - roundIndex, teamCount) + 1, t + 1));
-        }
-        return tables;
-    }
-
-    public record RoundPlan(String label, List<SeatTable> tables) {
-    }
-
-    /** 모든 라운드에서 남자팀/여자팀이 정확히 한 번씩 배치되었는지 검사. 문제가 있으면 메시지, 없으면 null */
-    public static String validateRounds(List<RoundPlan> rounds, int teamCount) {
-        if (teamCount < 1 || teamCount > MAX_TEAMS) return "조 개수는 1~" + MAX_TEAMS + " 사이여야 해요.";
-        if (rounds == null || rounds.isEmpty()) return "라운드가 최소 1개 있어야 해요.";
-        for (int r = 0; r < rounds.size(); r++) {
-            RoundPlan round = rounds.get(r);
-            String name = round.label() == null || round.label().isBlank() ? (r + 1) + "라운드" : round.label();
-            if (round.tables() == null || round.tables().size() != teamCount) {
-                return name + ": 조가 " + teamCount + "개여야 해요.";
-            }
-            for (boolean male : new boolean[]{true, false}) {
-                Set<Integer> seen = new HashSet<>();
-                for (SeatTable t : round.tables()) {
-                    int team = t.teamOf(male);
-                    if (team < 1 || team > teamCount) return name + ": 비어 있거나 잘못된 팀이 있어요.";
-                    if (!seen.add(team)) {
-                        return name + ": " + (male ? "남자 " : "여자 ") + TEAM_LETTERS.charAt(team - 1) + "팀이 두 번 배치되었어요.";
-                    }
-                }
+    public static Map<String, Integer> defaultSeats(List<Participant> people, int tableCount, int roundIndex) {
+        Map<String, Integer> seats = new LinkedHashMap<>();
+        for (boolean male : new boolean[]{true, false}) {
+            List<Participant> group = people.stream().filter(p -> p.isMale() == male).toList();
+            for (int i = 0; i < group.size(); i++) {
+                int shift = roundIndex * (i / tableCount + 1) * (male ? 1 : -1);
+                seats.put(group.get(i).getId(), Math.floorMod(i + shift, tableCount) + 1);
             }
         }
-        return null;
+        return seats;
     }
 
-    /** 이 라운드에서 해당 성별·팀이 앉는 조 번호 (1부터). 없으면 null */
-    public static Integer tableNoFor(List<SeatTable> tables, boolean male, Integer team) {
-        if (tables == null || team == null) return null;
-        for (int i = 0; i < tables.size(); i++) {
-            if (tables.get(i).teamOf(male) == team) return i + 1;
+    /** 조 번호가 1~조 개수 안에 있는지 검사. 문제가 있으면 메시지, 없으면 null (미배정은 허용) */
+    public static String validateSeats(String roundName, Map<String, Integer> seats, int tableCount) {
+        for (Integer t : seats.values()) {
+            if (t == null || t < 1 || t > tableCount) return roundName + ": 조 번호는 1~" + tableCount + " 사이여야 해요.";
         }
         return null;
     }

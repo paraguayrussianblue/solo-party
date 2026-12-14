@@ -25,23 +25,19 @@ public class Participant {
     @Column(nullable = false, length = 4)
     private String phone4;
 
-    /** 함께 움직이는 동성 3인 팀 번호 (1 = A팀). null 이면 미배정 */
-    private Integer team;
-
     protected Participant() {
     }
 
-    public Participant(String id, int position, String name, String gender, String phone4, Integer team) {
+    public Participant(String id, int position, String name, String gender, String phone4) {
         this.id = id;
-        update(position, name, gender, phone4, team);
+        update(position, name, gender, phone4);
     }
 
-    public void update(int position, String name, String gender, String phone4, Integer team) {
+    public void update(int position, String name, String gender, String phone4) {
         this.position = position;
         this.name = name;
         this.gender = gender;
         this.phone4 = phone4;
-        this.team = team;
     }
 
     public boolean isMale() { return "M".equals(gender); }
@@ -50,5 +46,4 @@ public class Participant {
     public String getName() { return name; }
     public String getGender() { return gender; }
     public String getPhone4() { return phone4; }
-    public Integer getTeam() { return team; }
 }

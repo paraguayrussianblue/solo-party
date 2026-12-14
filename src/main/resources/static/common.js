@@ -1,6 +1,5 @@
 export const LEVELS = ['하', '중', '상'];
 export const LV_CLASS = { 상: 'hi', 중: 'mid', 하: 'lo' };
-export const TEAM_LETTERS = 'ABCDEFGHIJ';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export function esc(value) {

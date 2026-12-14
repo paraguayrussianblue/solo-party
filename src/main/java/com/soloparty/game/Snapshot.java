@@ -55,10 +55,4 @@ public record Snapshot(Settings settings,
     public GameRules.Board boardOf(String participantId) {
         return GameRules.boardOf(verifications, participantId);
     }
-
-    public List<Participant> membersOf(boolean male, int team) {
-        return participants.stream()
-                .filter(p -> p.isMale() == male && p.getTeam() != null && p.getTeam() == team)
-                .toList();
-    }
 }
