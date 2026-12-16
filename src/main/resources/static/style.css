@@ -153,6 +153,12 @@ input[type='radio'] { width: auto; accent-color: var(--red); }
 .tabbar button { border: 0; background: none; color: var(--text-4); font-size: 11px; font-weight: 600; display: grid; place-items: center; align-content: center; gap: 3px; cursor: pointer; }
 .tabbar button .ic { width: 24px; height: 24px; }
 .tabbar button.active { color: var(--text); }
+.tabbar button { position: relative; }
+.tabbar button.has-dot::after { content: ''; position: absolute; top: 8px; left: calc(50% + 10px); width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+.survey { border: 2px solid var(--red-100); }
+.survey-q { font-size: 16px; line-height: 1.5; margin: 0 0 14px; color: var(--text); }
+.survey-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.survey .hint { margin: 10px 0 0; }
 
 /* ───────────── 타이포 ───────────── */
 .hero { padding: 16px 4px 12px; }
@@ -410,6 +416,9 @@ input[type='radio'] { width: auto; accent-color: var(--red); }
 .stats div { background: var(--surface-2); border-radius: 14px; padding: 14px; display: grid; gap: 2px; }
 .stats b { font-size: 24px; font-weight: 700; }
 .stats span { color: var(--text-3); font-size: 13px; }
+.survey-group { margin-top: 12px; }
+.survey-reset { margin-top: 10px; }
+.survey-group-head { font-size: 14px; font-weight: 700; color: var(--text-2); margin-bottom: 4px; }
 .entry-qr { width: min(220px, 100%); margin: 0 auto 8px; padding: 10px; border: 1px solid var(--line); border-radius: 16px; min-height: 120px; display: grid; place-items: center; }
 .entry-qr svg { width: 100%; height: auto; display: block; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }

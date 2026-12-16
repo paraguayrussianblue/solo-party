@@ -369,5 +369,69 @@ class ApiFlowTest {
         assertThat(over.body().get("error").asString()).contains("1~5");
     }
 
+    @Test
+    @Order(3)
+    void 라운드3_이후_참여_조사() throws Exception {
+        String admin = admin();
+        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("partyOpen", true)).status()).isEqualTo(200);
+        JsonNode people = get("/api/admin/state", admin).body().get("participants");
+        JsonNode p0 = people.get(0);
+        JsonNode p1 = people.get(1);
+        String a = login(p0.get("name").asString(), p0.get("phone4").asString());
+        String b = login(p1.get("name").asString(), p1.get("phone4").asString());
+
+        // 조사를 열기 전에는 응답할 수 없다
+        assertThat(get("/api/state", a).body().at("/survey/open").asBoolean()).isFalse();
+        assertThat(post("/api/survey", a, Map.of("join", true)).status()).isEqualTo(409);
+
+        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("surveyOpen", true)).status()).isEqualTo(200);
+        JsonNode mine = get("/api/state", a).body().get("survey");
+        assertThat(mine.get("open").asBoolean()).isTrue();
+        assertThat(mine.get("join").isNull()).isTrue();
+
+        assertThat(post("/api/survey", a, Map.of("join", false)).status()).isEqualTo(200);
+        assertThat(post("/api/survey", a, Map.of("join", true)).status()).isEqualTo(200); // 마감 전에는 바꿀 수 있다
+        assertThat(post("/api/survey", b, Map.of("join", false)).status()).isEqualTo(200);
+        assertThat(post("/api/survey", b, Map.of()).status()).isEqualTo(400);
+        assertThat(get("/api/state", a).body().at("/survey/join").asBoolean()).isTrue();
+
+        JsonNode survey = get("/api/admin/state", admin).body().get("survey");
+        assertThat(survey.get("open").asBoolean()).isTrue();
+        assertThat(survey.get("join").toString()).contains(p0.get("name").asString());
+        assertThat(survey.get("skip").toString()).contains(p1.get("name").asString());
+        assertThat(survey.get("join").size() + survey.get("skip").size() + survey.get("none").size()).isEqualTo(people.size());
+        assertThat(survey.get("none").size()).isEqualTo(people.size() - 2);
+
+        // 참가자 명단을 다시 저장해도 응답은 남는다
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (JsonNode p : people) {
+            list.add(Map.of("id", p.get("id").asString(), "name", p.get("name").asString(),
+                    "gender", p.get("gender").asString(), "phone4", p.get("phone4").asString()));
+        }
+        assertThat(call("PUT", "/api/admin/participants", admin, Map.of("participants", list)).status()).isEqualTo(200);
+        assertThat(get("/api/admin/state", admin).body().at("/survey/join").size()).isEqualTo(1);
+
+        // 마감 후에는 바꿀 수 없고, 명단은 그대로
+        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("surveyOpen", false)).status()).isEqualTo(200);
+        assertThat(post("/api/survey", a, Map.of("join", false)).status()).isEqualTo(409);
+        assertThat(get("/api/admin/state", admin).body().at("/survey/join").size()).isEqualTo(1);
+
+        // 응답 초기화: 응답을 지우고 조사를 닫는다
+        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("surveyOpen", true)).status()).isEqualTo(200);
+        assertThat(post("/api/admin/survey/reset", admin, null).status()).isEqualTo(200);
+        survey = get("/api/admin/state", admin).body().get("survey");
+        assertThat(survey.get("open").asBoolean()).isFalse();
+        assertThat(survey.get("none").size()).isEqualTo(people.size());
+        assertThat(get("/api/state", a).body().at("/survey/join").isNull()).isTrue();
+        assertThat(post("/api/admin/survey/reset", null, null).status()).isEqualTo(401);
+
+        // 리허설 기록 초기화도 응답을 지운다
+        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("surveyOpen", true)).status()).isEqualTo(200);
+        assertThat(post("/api/survey", b, Map.of("join", true)).status()).isEqualTo(200);
+        assertThat(post("/api/admin/reset-game", admin, null).status()).isEqualTo(200);
+        assertThat(get("/api/admin/state", admin).body().at("/survey/none").size()).isEqualTo(people.size());
+        assertThat(get("/api/admin/state", admin).body().at("/survey/open").asBoolean()).isFalse();
+    }
+
     private static final int ABSENT = 0;
 }

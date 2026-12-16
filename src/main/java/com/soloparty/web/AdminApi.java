@@ -104,6 +104,14 @@ public class AdminApi {
         return Views.Ok.OK;
     }
 
+    /** 참여 조사 응답을 모두 지우고 조사를 닫는다 (테스트용) */
+    @PostMapping("/survey/reset")
+    public Views.Ok resetSurvey(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+        game.requireAdmin(auth);
+        game.resetSurvey();
+        return Views.Ok.OK;
+    }
+
     /** 리허설 기록 지우기 */
     @PostMapping("/simulate-bingo")
     public Views.SimulateResult simulateBingo(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {

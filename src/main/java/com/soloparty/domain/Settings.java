@@ -32,6 +32,9 @@ public class Settings {
     /** 관리자가 입장을 허용(파티 시작)하기 전까지 참가자는 대기 화면에 머문다. null 은 false 로 본다 (기존 DB 호환) */
     private Boolean partyOpen;
 
+    /** 3라운드 이후 참여 조사를 받는 중인지. null 은 false 로 본다 (기존 DB 호환) */
+    private Boolean surveyOpen;
+
     private boolean lotteryStarted;
 
     private Long lotteryStartedAt;
@@ -49,6 +52,8 @@ public class Settings {
     public void setBingoLocked(boolean bingoLocked) { this.bingoLocked = bingoLocked; }
     public boolean isPartyOpen() { return Boolean.TRUE.equals(partyOpen); }
     public void setPartyOpen(boolean partyOpen) { this.partyOpen = partyOpen; }
+    public boolean isSurveyOpen() { return Boolean.TRUE.equals(surveyOpen); }
+    public void setSurveyOpen(boolean surveyOpen) { this.surveyOpen = surveyOpen; }
     public boolean isLotteryStarted() { return lotteryStarted; }
     public void setLotteryStarted(boolean lotteryStarted) { this.lotteryStarted = lotteryStarted; }
     public Long getLotteryStartedAt() { return lotteryStartedAt; }

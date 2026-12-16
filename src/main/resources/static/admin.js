@@ -207,6 +207,8 @@ function viewRun() {
       <button class="btn primary block lg" data-action="next-round" ${s.currentRound >= S.rounds.length ? 'disabled' : ''}>다음 라운드로</button>
     </section>
 
+    ${surveySection()}
+
     <section class="card">
       <div class="card-title">빙고 <span class="sub">${s.bingoLocked ? '마감됨' : '진행 중'}</span></div>
       <p class="hint">마감하면 참가자들이 더 이상 인증받거나 칸을 지울 수 없어요. 첫 추첨 때 자동으로 마감돼요.</p>
@@ -241,7 +243,7 @@ function viewRun() {
 
     <section class="card danger-zone">
       <div class="card-title">리허설 기록 지우기</div>
-      <p class="hint">미리 테스트해 본 뒤 실제 파티 전에 누르세요. <b>미션 인증 · 빙고 · 추첨 기록</b>만 지우고, 참가자 · 미션 · 자리 배치는 그대로 둬요.</p>
+      <p class="hint">미리 테스트해 본 뒤 실제 파티 전에 누르세요. <b>미션 인증 · 빙고 · 추첨 기록과 참여 조사 응답</b>만 지우고, 참가자 · 미션 · 자리 배치는 그대로 둬요.</p>
       <button class="btn danger" data-action="reset-game">게임 기록 초기화</button>
     </section>
 
@@ -249,6 +251,33 @@ function viewRun() {
       <div class="card-title">추첨 테스트</div>
       <p class="hint">모든 참가자의 빙고판을 <b>무작위로</b> 채워요. 지금까지의 인증 · 빙고 · 추첨 기록은 지워져요. 리허설 때만 쓰고, 끝나면 위의 <b>게임 기록 초기화</b>를 눌러 주세요.</p>
       <button class="btn secondary" data-action="simulate-bingo">테스트용 빙고 무작위 채우기</button>
+    </section>`;
+}
+
+/** 3라운드 이후(자율 참여) 참여 조사: 열고 닫기 + 참여 · 불참 · 미응답 명단 */
+function surveySection() {
+  const v = S.survey;
+  const answered = v.join.length + v.skip.length;
+  const men = (list) => list.filter((p) => p.gender === 'M').length;
+  const names = (list) =>
+    list.length ? list.map((p) => `<span class="tag ${p.gender === 'M' ? 'men' : 'women'}">${esc(p.name)}</span>`).join('') : '<span class="muted">-</span>';
+  const group = (title, list) => `<div class="survey-group"><div class="survey-group-head">${title} ${list.length}명</div><div>${names(list)}</div></div>`;
+  return `
+    <section class="card">
+      <div class="card-title">3라운드 이후 참여 조사 <span class="sub">${v.open ? '응답 받는 중' : answered ? '마감됨' : '시작 전'}</span></div>
+      <p class="hint">${v.open
+        ? '참가자 화면 자리 탭에 참여 · 불참 버튼이 떠 있어요. 마감 전까지는 참가자가 답을 바꿀 수 있어요.'
+        : '열면 참가자 화면 자리 탭에 참여 · 불참 버튼이 나타나요. 3라운드가 시작되면 열어 주세요.'}</p>
+      <div class="stats">
+        <div><b>${v.join.length}</b><span>참여 (남 ${men(v.join)} · 여 ${v.join.length - men(v.join)})</span></div>
+        <div><b>${v.skip.length}</b><span>불참 (남 ${men(v.skip)} · 여 ${v.skip.length - men(v.skip)})</span></div>
+        <div><b>${v.none.length}</b><span>미응답</span></div>
+      </div>
+      ${group('참여', v.join)}
+      ${group('불참', v.skip)}
+      ${group('미응답', v.none)}
+      <button class="btn ${v.open ? 'secondary' : 'primary'} block" data-action="toggle-survey">${v.open ? '참여 조사 마감하기' : answered ? '참여 조사 다시 열기' : '참여 조사 열기'}</button>
+      ${v.open || answered ? '<button class="btn danger sm survey-reset" data-action="reset-survey">응답 초기화 (테스트용)</button>' : ''}
     </section>`;
 }
 
@@ -758,6 +787,20 @@ async function onClick(e) {
         }
         break;
       }
+      case 'toggle-survey': {
+        const open = !S.survey.open;
+        if (await confirmDialog(open ? '3라운드 이후 참여 조사를 열까요?\n참가자 화면에 참여 · 불참 버튼이 나타나요.' : '참여 조사를 마감할까요?\n참가자가 더 이상 답을 바꿀 수 없어요.', { okText: open ? '열기' : '마감' })) {
+          await setSettings({ surveyOpen: open });
+        }
+        break;
+      }
+      case 'reset-survey':
+        if (await confirmDialog('참여 조사 응답을 모두 지우고 조사를 닫을까요?\n되돌릴 수 없어요. 다시 열면 참가자에게 팝업이 다시 떠요.', { okText: '초기화', danger: true })) {
+          await api('POST', '/api/admin/survey/reset');
+          toast('참여 조사 응답을 초기화했어요');
+          await refresh(true);
+        }
+        break;
       case 'save-info':
         await setSettings({ title: root.querySelector('#set-title').value, date: root.querySelector('#set-date').value });
         toast('저장했어요');
@@ -773,7 +816,7 @@ async function onClick(e) {
         }
         break;
       case 'reset-game':
-        if (await confirmDialog('모든 미션 인증 · 빙고 · 추첨 기록을 지울까요?\n되돌릴 수 없어요.', { okText: '초기화', danger: true })) {
+        if (await confirmDialog('모든 미션 인증 · 빙고 · 추첨 기록과 참여 조사 응답을 지울까요?\n되돌릴 수 없어요.', { okText: '초기화', danger: true })) {
           await api('POST', '/api/admin/reset-game');
           toast('게임 기록을 초기화했어요');
           await refresh(true);

@@ -25,7 +25,11 @@ public final class Views {
 
     /** open=false 면 참가자 화면은 대기 페이지만 보여 준다 */
     public record ParticipantState(boolean open, Me me, Party party, Seating seating, BingoView bingo,
-                                   List<MissionView> missions, LotteryView lottery) {
+                                   List<MissionView> missions, LotteryView lottery, Survey survey) {
+    }
+
+    /** 3라운드 이후 참여 조사. open: 응답을 받는 중, join: 내 응답 (null = 아직 안 함) */
+    public record Survey(boolean open, Boolean join) {
     }
 
     public record Me(String id, String name, String gender) {
@@ -83,11 +87,19 @@ public final class Views {
 
     public record AdminState(SettingsView settings, List<String> board, List<String> levels, List<Integer> prizes,
                              List<ParticipantRow> participants, List<MissionRow> missions, List<RoundRow> rounds,
-                             List<BingoRow> bingo, AdminLottery lottery, Stats stats, String publicUrl) {
+                             List<BingoRow> bingo, AdminLottery lottery, Stats stats, String publicUrl,
+                             AdminSurvey survey) {
     }
 
     public record SettingsView(String title, String date, int tableCount, int currentRound,
-                               boolean bingoLocked, boolean partyOpen) {
+                               boolean bingoLocked, boolean partyOpen, boolean surveyOpen) {
+    }
+
+    /** 3라운드 이후 참여 조사: 참여 · 불참 · 미응답 명단 */
+    public record AdminSurvey(boolean open, List<PersonRef> join, List<PersonRef> skip, List<PersonRef> none) {
+    }
+
+    public record PersonRef(String name, String gender) {
     }
 
     public record ParticipantRow(String id, String name, String gender, String phone4) {

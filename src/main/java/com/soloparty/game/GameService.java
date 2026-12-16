@@ -310,6 +310,18 @@ public class GameService {
         });
     }
 
+    /** 3라운드 이후 참여 조사 응답. 조사가 열려 있는 동안은 몇 번이든 바꿀 수 있다 */
+    public void answerSurvey(Participant me, Inputs.SurveyAnswer in) {
+        if (in == null || in.join() == null) throw ApiException.badRequest("참여 여부를 골라 주세요.");
+        atomicallyRun(() -> {
+            Snapshot s = load();
+            requirePartyOpen(s);
+            if (!s.settings().isSurveyOpen()) throw ApiException.conflict("참여 조사가 마감되었어요.");
+            s.participant(me.getId()).orElseThrow(() -> ApiException.unauthorized("로그인이 필요해요."))
+                    .setAfterJoin(in.join());
+        });
+    }
+
     /* ───────────── 관리자 ───────────── */
 
     public Views.Token adminLogin(Inputs.AdminLogin in) {
@@ -372,6 +384,7 @@ public class GameService {
             }
             if (p.bingoLocked() != null) s.setBingoLocked(p.bingoLocked());
             if (p.partyOpen() != null) s.setPartyOpen(p.partyOpen());
+            if (p.surveyOpen() != null) s.setSurveyOpen(p.surveyOpen());
         });
     }
 
@@ -609,13 +622,24 @@ public class GameService {
         });
     }
 
-    /** 리허설 후 실제 파티 전에: 인증·빙고·추첨 기록만 지운다 (참가자/미션/자리 배치는 유지) */
+    /** 리허설 후 실제 파티 전에: 인증·빙고·추첨 기록과 참여 조사 응답만 지운다 (참가자/미션/자리 배치는 유지) */
     public void resetGame() {
         atomicallyRun(() -> {
             verificationRepo.deleteAllInBatch();
             clearLottery();
             settings().setBingoLocked(false);
+            clearSurvey();
             challenges.clear();
         });
+    }
+
+    /** 참여 조사 응답을 모두 지우고 조사를 닫는다. 다시 열면 참가자에게 팝업이 다시 뜬다 */
+    public void resetSurvey() {
+        atomicallyRun(this::clearSurvey);
+    }
+
+    private void clearSurvey() {
+        settings().setSurveyOpen(false);
+        participantRepo.findAll().forEach(p -> p.setAfterJoin(null));
     }
 }

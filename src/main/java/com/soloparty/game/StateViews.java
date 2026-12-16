@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -111,7 +112,8 @@ public final class StateViews {
                         st.isBingoLocked()),
                 missions,
                 new Views.LotteryView(ls.started(), ls.done(), GameRules.PRIZES, myTickets,
-                        ls.totalTickets(), results));
+                        ls.totalTickets(), results),
+                new Views.Survey(st.isSurveyOpen(), me.getAfterJoin()));
     }
 
     /* ───────────── 관리자 화면 ───────────── */
@@ -148,7 +150,7 @@ public final class StateViews {
 
         return new Views.AdminState(
                 new Views.SettingsView(st.getTitle(), st.getDate(), st.getTableCount(), st.getCurrentRound(),
-                        st.isBingoLocked(), st.isPartyOpen()),
+                        st.isBingoLocked(), st.isPartyOpen(), st.isSurveyOpen()),
                 GameRules.BOARD, GameRules.LEVELS, GameRules.PRIZES,
                 s.participants().stream()
                         .map(p -> new Views.ParticipantRow(p.getId(), p.getName(), p.getGender(), p.getPhone4()))
@@ -164,6 +166,16 @@ public final class StateViews {
                         (int) s.participants().stream().filter(Participant::isMale).count(),
                         (int) s.participants().stream().filter(p -> !p.isMale()).count(),
                         ids.size(), s.verifications().size(), bingo.stream().mapToInt(Views.BingoRow::count).sum()),
-                publicUrl.isEmpty() ? null : publicUrl);
+                publicUrl.isEmpty() ? null : publicUrl,
+                new Views.AdminSurvey(st.isSurveyOpen(),
+                        surveyGroup(s, Boolean.TRUE), surveyGroup(s, Boolean.FALSE), surveyGroup(s, null)));
+    }
+
+    /** 참여 조사 응답이 answer 인 참가자 (null = 미응답) */
+    private static List<Views.PersonRef> surveyGroup(Snapshot s, Boolean answer) {
+        return s.participants().stream()
+                .filter(p -> Objects.equals(p.getAfterJoin(), answer))
+                .map(p -> new Views.PersonRef(p.getName(), p.getGender()))
+                .toList();
     }
 }

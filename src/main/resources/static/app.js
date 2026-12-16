@@ -5,6 +5,7 @@ const TOKEN_KEY = 'sp_token';
 const TAB_KEY = 'sp_tab';
 const PENDING_KEY = 'sp_pending_verify';
 const FOLD_KEY = 'sp_mission_fold';
+const SURVEY_POPUP_KEY = 'sp_survey_popup';
 const POLL_MS = 4000;
 const TABS = [
   ['seat', icon.seat, '자리'],
@@ -23,6 +24,7 @@ let state = null;
 let stateKey = '';
 let tab = TABS.some(([k]) => k === localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) : 'seat';
 let pollTimer = null;
+let surveyPopup = null;
 // 미션 목록 접기/펴기 상태. 키: 난이도(예: '하') 또는 'done:하'(완료한 미션). 값이 없으면 기본값을 쓴다.
 const fold = (() => {
   try {
@@ -64,9 +66,13 @@ async function refresh(force = false) {
   const next = await api('GET', '/api/state');
   const key = JSON.stringify(next);
   const screen = document.getElementById(next.open ? 'view' : 'waiting');
-  if (!force && key === stateKey && screen) return;
+  if (!force && key === stateKey && screen) {
+    showSurveyPopup(); // 다른 창 때문에 미뤄 둔 팝업을 다시 시도
+    return;
+  }
   state = next;
   stateKey = key;
+  showSurveyPopup();
   // 관리자가 입장을 허용하기 전까지는 대기 화면만 보여 준다
   if (!next.open) {
     renderWaiting();
@@ -209,6 +215,9 @@ function renderView() {
   root.querySelector('[data-brand]').textContent = state.party.title;
   root.querySelector('[data-myname]').textContent = state.me.name;
   root.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  // 참여 조사에 아직 답하지 않았으면 자리 탭에 점을 찍어 알린다
+  const surveyDue = state.survey.open && state.survey.join == null;
+  root.querySelector('.tabbar [data-tab="seat"]')?.classList.toggle('has-dot', surveyDue);
   const view = document.getElementById('view');
   view.innerHTML = tab === 'seat' ? viewSeat(state) : tab === 'bingo' ? viewBingo(state) : viewDraw(state);
 }
@@ -228,6 +237,22 @@ function namesLine(list, g) {
   return list.map((p) => `<span class="${p.isMe ? 'me' : ''}"><i class="dot ${g}"></i>${esc(p.name)}</span>`).join('');
 }
 
+/** 3라운드 이후(자율 참여) 참여 조사. 관리자가 조사를 연 동안만 보이고, 마감 전까지 답을 바꿀 수 있다 */
+function surveyCard(s) {
+  const { open, join } = s.survey;
+  if (!open) return '';
+  const answered = join != null;
+  return `<section class="card survey">
+    <div class="card-head"><h2>3라운드 이후 참여 조사</h2>${answered ? '<span class="card-meta">응답 완료</span>' : ''}</div>
+    <p class="survey-q">3라운드 이후는 <b>자율 참여</b>예요.<br>함께하실 건가요?</p>
+    <div class="survey-btns">
+      <button class="btn lg ${join === true ? 'primary' : 'secondary'}" data-action="survey" data-join="true" aria-pressed="${join === true}">참여할게요</button>
+      <button class="btn lg ${join === false ? 'primary' : 'secondary'}" data-action="survey" data-join="false" aria-pressed="${join === false}">참여 안 할게요</button>
+    </div>
+    ${answered ? '<p class="hint">마감 전까지 언제든 바꿀 수 있어요.</p>' : ''}
+  </section>`;
+}
+
 function viewSeat(s) {
   const st = s.seating;
 
@@ -237,7 +262,8 @@ function viewSeat(s) {
         <p class="eyebrow">자리 배치</p>
         <h1>자리는 곧<br>공개돼요</h1>
         <p class="lead">진행자의 안내를 기다려 주세요.</p>
-      </section>`;
+      </section>
+      ${surveyCard(s)}`;
   }
 
   const steps = Array.from({ length: st.roundCount }, (_, i) => {
@@ -294,6 +320,7 @@ function viewSeat(s) {
 
   return `
     ${hero}
+    ${surveyCard(s)}
     <ol class="stepper">${steps}</ol>
     ${myCard}
     <section class="card">
@@ -504,7 +531,52 @@ async function onClick(e) {
     renderView();
   } else if (action === 'cell') {
     pickCell(Number(el.dataset.cell));
+  } else if (action === 'survey') {
+    answerSurvey(el.dataset.join === 'true');
   }
+}
+
+/**
+ * 참여 조사가 열렸는데 아직 답하지 않았으면, 어느 탭에 있든 팝업을 한 번 띄운다.
+ * 닫으면 이번 조사 동안은 다시 띄우지 않는다 (자리 탭 카드와 빨간 점은 남는다).
+ * 다른 창(인증 QR 등)이 떠 있으면 겹치지 않게 다음 갱신 때 다시 시도한다.
+ */
+function showSurveyPopup() {
+  if (!state.survey.open) sessionStorage.removeItem(SURVEY_POPUP_KEY); // 다시 열리면 또 띄운다
+  const due = state.open && state.survey.open && state.survey.join == null;
+  if (!due) {
+    surveyPopup?.close();
+    return;
+  }
+  if (surveyPopup || sessionStorage.getItem(SURVEY_POPUP_KEY) === state.me.id) return;
+  if (document.querySelector('.sheet-backdrop, .celebrate')) return;
+  sessionStorage.setItem(SURVEY_POPUP_KEY, state.me.id);
+  surveyPopup = openModal(
+    `<h3 class="sheet-title">3라운드 이후 참여 조사</h3>
+     <p class="sheet-text">3라운드 이후는 <b>자율 참여</b>예요.<br>함께하실 건가요?</p>
+     <div class="survey-btns">
+       <button class="btn lg primary" data-join="true">참여할게요</button>
+       <button class="btn lg secondary" data-join="false">참여 안 할게요</button>
+     </div>
+     <button class="btn secondary block" data-close>나중에 답할게요</button>`,
+    { onClose: () => (surveyPopup = null) },
+  );
+  surveyPopup.el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-join]');
+    if (!b) return;
+    surveyPopup.close();
+    answerSurvey(b.dataset.join === 'true');
+  });
+}
+
+async function answerSurvey(join) {
+  try {
+    await api('POST', '/api/survey', { join });
+    toast(join ? '참여로 응답했어요. 함께해요!' : '불참으로 응답했어요.');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+  await refresh(true).catch(() => {});
 }
 
 async function pickCell(cell) {

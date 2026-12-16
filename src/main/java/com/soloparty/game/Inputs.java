@@ -46,6 +46,11 @@ public final class Inputs {
     }
 
     /** 관리자 설정 변경. 보낸 항목만 바뀐다. */
-    public record SettingsPatch(String title, String date, Integer currentRound, Boolean bingoLocked, Boolean partyOpen) {
+    public record SettingsPatch(String title, String date, Integer currentRound, Boolean bingoLocked, Boolean partyOpen,
+                                Boolean surveyOpen) {
+    }
+
+    /** 3라운드 이후 참여 조사 응답 */
+    public record SurveyAnswer(Boolean join) {
     }
 }

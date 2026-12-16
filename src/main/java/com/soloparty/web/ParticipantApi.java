@@ -76,6 +76,14 @@ public class ParticipantApi {
         return game.confirmVerification(game.requireUser(auth), body.token());
     }
 
+    /** 3라운드 이후 참여 조사 응답 */
+    @PostMapping("/survey")
+    public Views.Ok answerSurvey(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+                                 @RequestBody Inputs.SurveyAnswer body) {
+        game.answerSurvey(game.requireUser(auth), body);
+        return Views.Ok.OK;
+    }
+
     @PostMapping("/bingo/mark")
     public Views.MarkResult mark(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
                                  @RequestBody Inputs.Cell body) {

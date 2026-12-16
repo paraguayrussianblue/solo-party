@@ -25,6 +25,10 @@ public class Participant {
     @Column(nullable = false, length = 4)
     private String phone4;
 
+    /** 3라운드 이후(자율 참여) 참여 조사 응답. null = 아직 응답 안 함 */
+    @Column(name = "after_join")
+    private Boolean afterJoin;
+
     protected Participant() {
     }
 
@@ -46,4 +50,6 @@ public class Participant {
     public String getName() { return name; }
     public String getGender() { return gender; }
     public String getPhone4() { return phone4; }
+    public Boolean getAfterJoin() { return afterJoin; }
+    public void setAfterJoin(Boolean afterJoin) { this.afterJoin = afterJoin; }
 }
