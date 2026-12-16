@@ -37,11 +37,12 @@ public final class Inputs {
     public record MissionInput(String id, String level, String text, Boolean together) {
     }
 
+    /** tableCount: 기본 조 개수 (조 개수를 따로 정하지 않은 라운드에 쓴다) */
     public record RoundList(Integer tableCount, List<RoundInput> rounds) {
     }
 
-    /** seats: 참가자 id → 조 번호. 빠진 참가자는 미배정 */
-    public record RoundInput(String label, String time, Map<String, Integer> seats) {
+    /** tableCount: 이 라운드의 조 개수 (없으면 기본값). seats: 참가자 id → 조 번호 (0 = 불참). 빠진 참가자는 미배정 */
+    public record RoundInput(String label, String time, Integer tableCount, Map<String, Integer> seats) {
     }
 
     /** 관리자 설정 변경. 보낸 항목만 바뀐다. */

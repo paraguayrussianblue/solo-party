@@ -423,7 +423,11 @@ function parseMissions(text) {
 }
 
 /* ───────────────────────── 자리 배치 ───────────────────────── */
-/* 라운드마다 사람마다 조를 직접 정한다: round.seats = { 참가자 id: 조 번호 } */
+/*
+ * 라운드마다 사람마다 조를 직접 정한다: round.seats = { 참가자 id: 조 번호 (0 = 불참) }.
+ * 조 개수도 라운드마다 다를 수 있다 (예: 늦게 오는 사람들이 합류하는 라운드부터 조 하나 추가).
+ */
+const ABSENT = 0; // 서버 GameRules.ABSENT 와 같은 값
 
 function pairKey(a, b) {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -452,7 +456,8 @@ function metCounts(rounds, people) {
 
 function tableOptions(selected, n) {
   return (
-    `<option value="" ${selected ? '' : 'selected'}>미배정</option>` +
+    `<option value="" ${selected == null ? 'selected' : ''}>미배정</option>` +
+    `<option value="${ABSENT}" ${selected === ABSENT ? 'selected' : ''}>불참</option>` +
     Array.from({ length: n }, (_, i) => `<option value="${i + 1}" ${selected === i + 1 ? 'selected' : ''}>${i + 1}조</option>`).join('')
   );
 }
@@ -463,10 +468,10 @@ function seatsData() {
 
 function viewSeats() {
   const d = seatsData();
-  const n = d.tableCount;
   const people = S.participants;
   const byId = Object.fromEntries(people.map((p) => [p.id, p]));
-  const placed = (r, p) => Number.isInteger(r.seats[p.id]) && r.seats[p.id] >= 1 && r.seats[p.id] <= n;
+  const placed = (r, p) => Number.isInteger(r.seats[p.id]) && r.seats[p.id] >= 1 && r.seats[p.id] <= r.tableCount;
+  const absent = (r, p) => r.seats[p.id] === ABSENT;
   const nameList = (list, g) => (list.length ? list.map((p) => `<span><i class="dot ${g}"></i>${esc(p.name)}</span>`).join('') : '<span class="muted">-</span>');
 
   // 두 번 이상 같은 조가 되는 짝
@@ -479,8 +484,9 @@ function viewSeats() {
 
   const rounds = d.rounds
     .map((r, ri) => {
-      const unassigned = people.filter((p) => !placed(r, p));
-      const tiles = Array.from({ length: n }, (_, t) => {
+      const unassigned = people.filter((p) => !placed(r, p) && !absent(r, p));
+      const absentees = people.filter((p) => absent(r, p));
+      const tiles = Array.from({ length: r.tableCount }, (_, t) => {
         const at = people.filter((p) => r.seats[p.id] === t + 1);
         const m = at.filter((p) => p.gender === 'M');
         const w = at.filter((p) => p.gender !== 'M');
@@ -495,10 +501,12 @@ function viewSeats() {
         <div class="round-head">
           <input data-list="seats" data-r="${ri}" data-f="label" value="${esc(r.label)}" maxlength="20" class="w-label">
           <input data-list="seats" data-r="${ri}" data-f="time" value="${esc(r.time)}" maxlength="30" placeholder="시간 (선택, 예: 19:00 ~ 19:40)">
+          <select data-list="seats" data-r="${ri}" data-f="tableCount" aria-label="조 개수">${Array.from({ length: MAX_TABLES }, (_, i) => `<option value="${i + 1}" ${r.tableCount === i + 1 ? 'selected' : ''}>${i + 1}개 조</option>`).join('')}</select>
           ${isCurrent ? '<span class="tag now">진행 중</span>' : ''}
           <button class="btn sm secondary" data-action="round-del" data-r="${ri}" ${d.rounds.length <= 1 ? 'disabled' : ''}>삭제</button>
         </div>
         ${unassigned.length ? `<p class="form-error">조가 없는 참가자: ${unassigned.map((p) => esc(p.name)).join(', ')}</p>` : ''}
+        ${absentees.length ? `<p class="hint">이번 라운드 불참: ${absentees.map((p) => esc(p.name)).join(', ')}</p>` : ''}
         <div class="tables">${tiles}</div>
       </section>`;
     })
@@ -510,7 +518,7 @@ function viewSeats() {
         <td class="num">${i + 1}</td>
         <td class="nowrap"><i class="dot ${p.gender === 'M' ? 'men' : 'women'}"></i>${esc(p.name)}</td>
         ${d.rounds
-          .map((r, ri) => `<td><select class="${placed(r, p) ? '' : 'bad'}" data-list="seats" data-r="${ri}" data-p="${esc(p.id)}" data-f="seat">${tableOptions(r.seats[p.id], n)}</select></td>`)
+          .map((r, ri) => `<td><select class="${placed(r, p) || absent(r, p) ? '' : 'bad'}" data-list="seats" data-r="${ri}" data-p="${esc(p.id)}" data-f="seat">${tableOptions(r.seats[p.id], r.tableCount)}</select></td>`)
           .join('')}
       </tr>`,
     )
@@ -522,9 +530,7 @@ function viewSeats() {
     <button class="btn secondary block" data-action="round-add">+ 라운드 추가</button>
     <section class="card">
       <div class="card-title">사람별 배치</div>
-      <div class="form-grid">
-        <label>조 개수<select data-list="seats" data-f="tableCount">${Array.from({ length: MAX_TABLES }, (_, i) => `<option value="${i + 1}" ${n === i + 1 ? 'selected' : ''}>${i + 1}개</option>`).join('')}</select></label>
-      </div>
+      <p class="hint">조 개수는 라운드마다 정할 수 있어요. 늦게 오는 사람은 오기 전 라운드를 <b>불참</b>으로 두면, 그 라운드 참가자 화면에는 자리 대신 안내가 보여요.</p>
       <p class="hint">두 번 이상 같은 조가 되는 짝: <b>이성 ${repeats.mixed}쌍 · 동성 ${repeats.same}쌍</b></p>
       <div class="table-wrap"><table class="grid">
         <thead><tr><th>#</th><th>이름</th>${d.rounds.map((r) => `<th>${esc(r.label)}</th>`).join('')}</tr></thead>
@@ -690,7 +696,7 @@ function onInput(e) {
   const d = ensureDraft(list);
   if (list === 'seats') {
     const round = d.rounds[Number(el.dataset.r)];
-    if (f === 'tableCount') d.tableCount = Number(el.value);
+    if (f === 'tableCount') round.tableCount = Number(el.value);
     else if (f === 'label' || f === 'time') round[f] = el.value;
     else if (el.value) round.seats[el.dataset.p] = Number(el.value);
     else delete round.seats[el.dataset.p];
@@ -794,7 +800,8 @@ async function onClick(e) {
         break;
       case 'round-add': {
         const d = ensureDraft('seats');
-        d.rounds.push({ label: `${d.rounds.length + 1}라운드`, time: '', seats: {} });
+        const prev = d.rounds[d.rounds.length - 1];
+        d.rounds.push({ label: `${d.rounds.length + 1}라운드`, time: '', tableCount: prev?.tableCount ?? d.tableCount, seats: {} });
         renderView();
         break;
       }

@@ -116,10 +116,13 @@ public final class GameRules {
         return seats;
     }
 
-    /** 조 번호가 1~조 개수 안에 있는지 검사. 문제가 있으면 메시지, 없으면 null (미배정은 허용) */
+    /** 이번 라운드 불참 (조 번호 대신 쓰는 값) */
+    public static final int ABSENT = 0;
+
+    /** 조 번호가 1~조 개수 안에 있는지 검사. 문제가 있으면 메시지, 없으면 null (미배정 · 불참은 허용) */
     public static String validateSeats(String roundName, Map<String, Integer> seats, int tableCount) {
         for (Integer t : seats.values()) {
-            if (t == null || t < 1 || t > tableCount) return roundName + ": 조 번호는 1~" + tableCount + " 사이여야 해요.";
+            if (t == null || (t != ABSENT && (t < 1 || t > tableCount))) return roundName + ": 조 번호는 1~" + tableCount + " 사이여야 해요.";
         }
         return null;
     }

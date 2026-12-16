@@ -153,7 +153,7 @@ public class DataSeeder implements SmartInitializingSingleton {
         missionRepo.saveAll(missions);
 
         for (int r = 0; r < TIMES.length; r++) {
-            roundRepo.save(new PartyRound(r, (r + 1) + "라운드", TIMES[r], GameRules.defaultSeats(people, 5, r)));
+            roundRepo.save(new PartyRound(r, (r + 1) + "라운드", TIMES[r], 5, GameRules.defaultSeats(people, 5, r)));
         }
     }
 }

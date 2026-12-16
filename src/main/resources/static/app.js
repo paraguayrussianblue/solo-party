@@ -254,6 +254,12 @@ function viewSeat(s) {
         <p class="eyebrow">${roundTitle}</p>
         <h1>${esc(s.me.name)}님의 자리는<br><em>${mine.no}조</em>예요</h1>
       </section>`
+    : st.myTable === 0
+    ? `<section class="hero">
+        <p class="eyebrow">${roundTitle}</p>
+        <h1>이번 라운드에는<br>자리가 없어요</h1>
+        <p class="lead">함께하는 라운드가 되면 자리가 표시돼요.</p>
+      </section>`
     : `<section class="hero">
         <p class="eyebrow">${roundTitle}</p>
         <h1>아직 조가<br>배정되지 않았어요</h1>

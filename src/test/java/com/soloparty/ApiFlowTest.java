@@ -335,5 +335,39 @@ class ApiFlowTest {
         Res bad = call("PUT", "/api/admin/rounds", admin, Map.of("tableCount", 5, "rounds", rounds.subList(0, 1)));
         assertThat(bad.status()).isEqualTo(400);
         assertThat(bad.body().get("error").asString()).contains("1~5");
+
+        // 늦참: 라운드마다 조 개수를 따로 정하고, 오기 전 라운드는 불참(0)으로 둔다
+        first.put(meId, ABSENT);
+        rounds.get(0).put("tableCount", 5);
+        rounds.get(1).put("tableCount", 6);
+        @SuppressWarnings("unchecked")
+        Map<String, Integer> second = (Map<String, Integer>) rounds.get(1).get("seats");
+        second.put(meId, 6);
+        Res late = call("PUT", "/api/admin/rounds", admin, Map.of("rounds", rounds.subList(0, 2)));
+        assertThat(late.status()).as(String.valueOf(late.body())).isEqualTo(200);
+        JsonNode lateRounds = get("/api/admin/state", admin).body().get("rounds");
+        assertThat(lateRounds.at("/0/tableCount").asInt()).isEqualTo(5);
+        assertThat(lateRounds.at("/1/tableCount").asInt()).isEqualTo(6);
+        assertThat(lateRounds.at("/0/seats/" + meId).asInt()).isEqualTo(ABSENT);
+
+        seating = get("/api/state", a).body().get("seating");
+        assertThat(seating.get("myTable").asInt()).isEqualTo(ABSENT);
+        assertThat(seating.at("/round/tables").size()).isEqualTo(5);
+        assertThat(seating.at("/round/tables").toString()).doesNotContain("김민준");
+
+        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("currentRound", 2)).status()).isEqualTo(200);
+        seating = get("/api/state", a).body().get("seating");
+        assertThat(seating.get("myTable").asInt()).isEqualTo(6);
+        assertThat(seating.at("/round/tables").size()).isEqualTo(6);
+        assertThat(seating.at("/round/tables/5/men").toString()).contains("김민준");
+        assertThat(seating.at("/history/0/table").asInt()).isEqualTo(ABSENT);
+
+        // 라운드의 조 개수를 넘는 번호는 거부 (1라운드는 5개 조)
+        first.put(meId, 6);
+        Res over = call("PUT", "/api/admin/rounds", admin, Map.of("rounds", rounds.subList(0, 2)));
+        assertThat(over.status()).isEqualTo(400);
+        assertThat(over.body().get("error").asString()).contains("1~5");
     }
+
+    private static final int ABSENT = 0;
 }

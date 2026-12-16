@@ -68,7 +68,7 @@ public final class StateViews {
         PartyRound round = cur > 0 ? s.rounds().get(cur - 1) : null;
         Views.RoundView roundView = null;
         if (round != null) {
-            List<Views.TableView> tables = IntStream.rangeClosed(1, st.getTableCount()).mapToObj(no -> {
+            List<Views.TableView> tables = IntStream.rangeClosed(1, round.tableCount(st.getTableCount())).mapToObj(no -> {
                 List<Participant> at = s.participants().stream()
                         .filter(p -> Integer.valueOf(no).equals(round.tableOf(p.getId()))).toList();
                 return new Views.TableView(no,
@@ -154,7 +154,7 @@ public final class StateViews {
                         .map(p -> new Views.ParticipantRow(p.getId(), p.getName(), p.getGender(), p.getPhone4()))
                         .toList(),
                 s.missions().stream().map(m -> new Views.MissionRow(m.getId(), m.getLevel(), m.getText(), m.isTogether())).toList(),
-                s.rounds().stream().map(r -> new Views.RoundRow(r.getLabel(), r.getTime(),
+                s.rounds().stream().map(r -> new Views.RoundRow(r.getLabel(), r.getTime(), r.tableCount(st.getTableCount()),
                         r.getSeats().entrySet().stream()
                                 .filter(e -> s.participantById().containsKey(e.getKey()))
                                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))).toList(),

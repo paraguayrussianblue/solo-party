@@ -463,11 +463,8 @@ public class GameService {
             throw ApiException.badRequest("라운드는 1~20개까지 만들 수 있어요.");
         }
         if (body.rounds().isEmpty()) throw ApiException.badRequest("라운드가 최소 1개 있어야 해요.");
-        int tableCount = body.tableCount() == null ? 0 : body.tableCount();
-        if (tableCount < 1 || tableCount > GameRules.MAX_TABLES) {
-            throw ApiException.badRequest("조 개수는 1~" + GameRules.MAX_TABLES + " 사이여야 해요.");
-        }
         atomicallyRun(() -> {
+            Integer defaultCount = body.tableCount();
             Set<String> ids = new HashSet<>();
             participantRepo.findAll().forEach(p -> ids.add(p.getId()));
             List<PartyRound> rounds = new ArrayList<>();
@@ -475,7 +472,11 @@ public class GameService {
                 Inputs.RoundInput r = body.rounds().get(i);
                 String label = clip(r == null ? null : r.label(), 20);
                 if (label.isEmpty()) label = (i + 1) + "라운드";
-                // 그사이 삭제된 참가자와 미배정(null)은 빼고 저장
+                Integer tableCount = r != null && r.tableCount() != null ? r.tableCount() : defaultCount;
+                if (tableCount == null || tableCount < 1 || tableCount > GameRules.MAX_TABLES) {
+                    throw ApiException.badRequest(label + ": 조 개수는 1~" + GameRules.MAX_TABLES + " 사이여야 해요.");
+                }
+                // 그사이 삭제된 참가자와 미배정(null)은 빼고 저장 (불참 0 은 남긴다)
                 Map<String, Integer> seats = new HashMap<>();
                 if (r != null && r.seats() != null) {
                     r.seats().forEach((id, t) -> {
@@ -484,13 +485,14 @@ public class GameService {
                 }
                 String problem = GameRules.validateSeats(label, seats, tableCount);
                 if (problem != null) throw ApiException.badRequest(problem);
-                rounds.add(new PartyRound(i, label, clip(r == null ? null : r.time(), 30), seats));
+                rounds.add(new PartyRound(i, label, clip(r == null ? null : r.time(), 30), tableCount, seats));
             }
             roundRepo.deleteAll();
             roundRepo.flush();
             roundRepo.saveAll(rounds);
             Settings s = settings();
-            s.setTableCount(tableCount);
+            // 저장된 라운드는 모두 자기 조 개수를 갖는다. 설정 값은 예전 DB의 라운드용 기본값으로만 남긴다
+            s.setTableCount(rounds.get(0).tableCount(s.getTableCount()));
             // 라운드가 있으면 항상 1라운드 이상 (자리 공개 전 단계는 입장 대기 화면이 대신한다)
             s.setCurrentRound(rounds.isEmpty() ? 0 : Math.max(1, Math.min(s.getCurrentRound(), rounds.size())));
         });

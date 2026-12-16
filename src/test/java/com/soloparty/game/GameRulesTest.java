@@ -85,7 +85,8 @@ class GameRulesTest {
     void 범위를_벗어난_조_번호를_잡아낸다() {
         assertThat(GameRules.validateSeats("1라운드", Map.of("a", 1, "b", 5), 5)).isNull();
         assertThat(GameRules.validateSeats("1라운드", Map.of("a", 6), 5)).contains("1~5");
-        assertThat(GameRules.validateSeats("1라운드", Map.of("a", 0), 5)).contains("1~5");
+        assertThat(GameRules.validateSeats("1라운드", Map.of("a", 0), 5)).isNull(); // 0 = 불참
+        assertThat(GameRules.validateSeats("1라운드", Map.of("a", -1), 5)).contains("1~5");
     }
 
     @Test

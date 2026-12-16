@@ -31,6 +31,7 @@ public final class Views {
     public record Me(String id, String name, String gender) {
     }
 
+    /** myTable: 조 번호, 0 = 이번 라운드 불참, null = 미배정 */
     public record Seating(int currentRound, int roundCount, RoundView round, Integer myTable,
                           List<HistoryItem> history) {
     }
@@ -95,8 +96,8 @@ public final class Views {
     public record MissionRow(String id, String level, String text, boolean together) {
     }
 
-    /** seats: 참가자 id → 조 번호 */
-    public record RoundRow(String label, String time, Map<String, Integer> seats) {
+    /** seats: 참가자 id → 조 번호 (0 = 불참) */
+    public record RoundRow(String label, String time, int tableCount, Map<String, Integer> seats) {
     }
 
     public record BingoRow(String id, String name, String gender, int count, List<Integer> marked,
