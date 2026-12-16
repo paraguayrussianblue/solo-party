@@ -277,7 +277,6 @@ function surveySection() {
       ${group('불참', v.skip)}
       ${group('미응답', v.none)}
       <button class="btn ${v.open ? 'secondary' : 'primary'} block" data-action="toggle-survey">${v.open ? '참여 조사 마감하기' : answered ? '참여 조사 다시 열기' : '참여 조사 열기'}</button>
-      ${v.open || answered ? '<button class="btn danger sm survey-reset" data-action="reset-survey">응답 초기화 (테스트용)</button>' : ''}
     </section>`;
 }
 
@@ -794,13 +793,6 @@ async function onClick(e) {
         }
         break;
       }
-      case 'reset-survey':
-        if (await confirmDialog('참여 조사 응답을 모두 지우고 조사를 닫을까요?\n되돌릴 수 없어요. 다시 열면 참가자에게 팝업이 다시 떠요.', { okText: '초기화', danger: true })) {
-          await api('POST', '/api/admin/survey/reset');
-          toast('참여 조사 응답을 초기화했어요');
-          await refresh(true);
-        }
-        break;
       case 'save-info':
         await setSettings({ title: root.querySelector('#set-title').value, date: root.querySelector('#set-date').value });
         toast('저장했어요');

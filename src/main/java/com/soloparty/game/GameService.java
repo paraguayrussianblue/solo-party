@@ -634,10 +634,6 @@ public class GameService {
     }
 
     /** 참여 조사 응답을 모두 지우고 조사를 닫는다. 다시 열면 참가자에게 팝업이 다시 뜬다 */
-    public void resetSurvey() {
-        atomicallyRun(this::clearSurvey);
-    }
-
     private void clearSurvey() {
         settings().setSurveyOpen(false);
         participantRepo.findAll().forEach(p -> p.setAfterJoin(null));

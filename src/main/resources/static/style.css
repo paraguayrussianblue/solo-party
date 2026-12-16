@@ -417,7 +417,6 @@ input[type='radio'] { width: auto; accent-color: var(--red); }
 .stats b { font-size: 24px; font-weight: 700; }
 .stats span { color: var(--text-3); font-size: 13px; }
 .survey-group { margin-top: 12px; }
-.survey-reset { margin-top: 10px; }
 .survey-group-head { font-size: 14px; font-weight: 700; color: var(--text-2); margin-bottom: 4px; }
 .entry-qr { width: min(220px, 100%); margin: 0 auto 8px; padding: 10px; border: 1px solid var(--line); border-radius: 16px; min-height: 120px; display: grid; place-items: center; }
 .entry-qr svg { width: 100%; height: auto; display: block; }

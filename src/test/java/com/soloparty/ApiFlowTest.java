@@ -416,16 +416,7 @@ class ApiFlowTest {
         assertThat(post("/api/survey", a, Map.of("join", false)).status()).isEqualTo(409);
         assertThat(get("/api/admin/state", admin).body().at("/survey/join").size()).isEqualTo(1);
 
-        // 응답 초기화: 응답을 지우고 조사를 닫는다
-        assertThat(call("PUT", "/api/admin/settings", admin, Map.of("surveyOpen", true)).status()).isEqualTo(200);
-        assertThat(post("/api/admin/survey/reset", admin, null).status()).isEqualTo(200);
-        survey = get("/api/admin/state", admin).body().get("survey");
-        assertThat(survey.get("open").asBoolean()).isFalse();
-        assertThat(survey.get("none").size()).isEqualTo(people.size());
-        assertThat(get("/api/state", a).body().at("/survey/join").isNull()).isTrue();
-        assertThat(post("/api/admin/survey/reset", null, null).status()).isEqualTo(401);
-
-        // 리허설 기록 초기화도 응답을 지운다
+        // 리허설 기록 초기화는 응답을 지우고 조사를 닫는다
         assertThat(call("PUT", "/api/admin/settings", admin, Map.of("surveyOpen", true)).status()).isEqualTo(200);
         assertThat(post("/api/survey", b, Map.of("join", true)).status()).isEqualTo(200);
         assertThat(post("/api/admin/reset-game", admin, null).status()).isEqualTo(200);
