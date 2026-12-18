@@ -588,7 +588,7 @@ async function pickCell(cell) {
     await refresh(true);
     if (r.newLines > 0) {
       toast(`빙고! 지금 ${r.bingo}빙고 · 추첨권 ${tierOf(r.bingo).tickets}장`, 'party');
-      document.querySelector('.board')?.classList.add('celebrate');
+      document.querySelector('.board')?.classList.add('line-pop');
     } else {
       toast('칸을 지웠어요');
     }
