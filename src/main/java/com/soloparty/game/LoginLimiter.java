@@ -7,7 +7,8 @@ import java.util.Map;
 
 /**
  * 로그인 실패 횟수 제한. 휴대폰 뒷번호 4자리 무작위 대입을 막는다.
- * 파티장 와이파이처럼 여러 명이 같은 IP를 쓰므로 IP가 아니라 이름 기준으로 센다.
+ * 참가자: 파티장 와이파이처럼 여러 명이 같은 IP를 쓰므로 IP가 아니라 이름 기준으로 센다.
+ * 관리자: 계정이 하나뿐이라 전체로 세면 누구나 관리자 로그인을 막을 수 있다 → 접속한 IP별로 센다.
  */
 @Component
 public class LoginLimiter {
@@ -19,6 +20,10 @@ public class LoginLimiter {
     }
 
     private final Map<String, Window> fails = new HashMap<>();
+
+    /** 참가자와 관리자의 기록이 섞이지 않게 앞에 종류를 붙인다 */
+    static String userKey(String name) { return "user|" + name; }
+    static String adminKey(String ip) { return "admin|" + ip; }
 
     public synchronized void check(String key) {
         Window w = fails.get(key);

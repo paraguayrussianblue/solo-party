@@ -424,5 +424,46 @@ class ApiFlowTest {
         assertThat(get("/api/admin/state", admin).body().at("/survey/open").asBoolean()).isFalse();
     }
 
+    @Test
+    @Order(4)
+    void 추첨_응답이_끊겨_다시_눌러도_한_번만_뽑힌다() throws Exception {
+        String admin = admin();
+        assertThat(post("/api/admin/reset-game", admin, null).status()).isEqualTo(200);
+
+        assertThat(post("/api/admin/lottery/draw", admin, Map.of("drawn", 0)).status()).isEqualTo(200);
+        // 화면은 아직 0번 뽑은 줄 알고 다시 누름 → 뽑지 않고 거절
+        assertThat(post("/api/admin/lottery/draw", admin, Map.of("drawn", 0)).status()).isEqualTo(409);
+        assertThat(get("/api/admin/state", admin).body().at("/lottery/draws").size()).isEqualTo(1);
+        // 결과를 새로 불러온 뒤에는 이어서 뽑힌다
+        assertThat(post("/api/admin/lottery/draw", admin, Map.of("drawn", 1)).status()).isEqualTo(200);
+        assertThat(get("/api/admin/state", admin).body().at("/lottery/draws").size()).isEqualTo(2);
+
+        assertThat(post("/api/admin/reset-game", admin, null).status()).isEqualTo(200);
+    }
+
+    private int adminLoginFrom(String ip, String password) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/admin/login"))
+                .header("Content-Type", "application/json")
+                .header("X-Forwarded-For", ip)
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("password", password))))
+                .build(), HttpResponse.BodyHandlers.ofString()).statusCode();
+    }
+
+    @Test
+    @Order(5)
+    void 다른_사람의_로그인_실패가_관리자_로그인을_막지_않는다() throws Exception {
+        // 참가자 로그인 창에 관리자용 기록과 같은 이름을 넣어도 섞이지 않는다
+        for (int i = 0; i < 10; i++) {
+            assertThat(post("/api/login", null, Map.of("name", "#admin", "phone4", "0000")).status()).isEqualTo(401);
+        }
+        assertThat(post("/api/login", null, Map.of("name", "#admin", "phone4", "0000")).status()).isEqualTo(429);
+        assertThat(adminLoginFrom("203.0.113.1", "test-admin")).isEqualTo(200);
+
+        // 관리자 비밀번호를 계속 틀린 곳만 막히고, 다른 곳에서는 로그인된다
+        for (int i = 0; i < 10; i++) assertThat(adminLoginFrom("203.0.113.2", "nope")).isEqualTo(401);
+        assertThat(adminLoginFrom("203.0.113.2", "test-admin")).isEqualTo(429);
+        assertThat(adminLoginFrom("203.0.113.1", "test-admin")).isEqualTo(200);
+    }
+
     private static final int ABSENT = 0;
 }

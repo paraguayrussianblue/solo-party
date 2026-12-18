@@ -145,16 +145,17 @@ public class GameService {
         if (name.isEmpty() || !phone4.matches("\\d{4}")) {
             throw ApiException.badRequest("이름과 휴대폰 뒷번호 4자리를 입력해 주세요.");
         }
-        limiter.check(name);
+        String key = LoginLimiter.userKey(name);
+        limiter.check(key);
         return atomically(() -> {
             Participant me = participantRepo.findAll().stream()
                     .filter(p -> normName(p.getName()).equals(name) && p.getPhone4().equals(phone4))
                     .findFirst().orElse(null);
             if (me == null) {
-                limiter.fail(name);
+                limiter.fail(key);
                 throw ApiException.unauthorized("이름 또는 휴대폰 뒷번호가 맞지 않아요.");
             }
-            limiter.clear(name);
+            limiter.clear(key);
             String token = Tokens.random(24);
             sessionRepo.save(new UserSession(token, me.getId(), now()));
             return new Views.Token(token);
@@ -198,15 +199,22 @@ public class GameService {
         return new Views.VerifyRequest(token, url, qr.svg(url), props.challengeTtlMs());
     }
 
-    /** 인증받기: 상대가 스캔했는지 확인 (요청자가 1.5초마다 호출) */
+    /**
+     * 인증받기: 상대가 스캔했는지 확인 (요청자가 1.5초마다 호출).
+     * 만료 직전에 시작된 인증이 처리되는 사이에 '만료'로 답하지 않도록 인증과 같은 락 안에서 읽는다.
+     */
     public Views.VerifyStatus verificationStatus(Participant me, String token) {
+        return atomically(() -> readStatus(me, token));
+    }
+
+    private Views.VerifyStatus readStatus(Participant me, String token) {
         Challenge c = challenges.get(token);
         if (c == null || !c.participantId().equals(me.getId())) return new Views.VerifyStatus("invalid", null, null, null, false);
         if (c.status() == ChallengeStore.Status.PENDING && c.isExpired(now())) {
             return new Views.VerifyStatus("expired", null, null, null, false);
         }
         if (c.status() == ChallengeStore.Status.PENDING) return new Views.VerifyStatus("pending", null, null, null, false);
-        String verifierName = atomically(() -> participantRepo.findById(c.verifierId()).map(Participant::getName).orElse(null));
+        String verifierName = participantRepo.findById(c.verifierId()).map(Participant::getName).orElse(null);
         if (c.status() == ChallengeStore.Status.FAILED) {
             return new Views.VerifyStatus("failed", verifierName, c.failCode(), c.failMessage(), false);
         }
@@ -324,15 +332,16 @@ public class GameService {
 
     /* ───────────── 관리자 ───────────── */
 
-    public Views.Token adminLogin(Inputs.AdminLogin in) {
-        limiter.check("#admin");
+    public Views.Token adminLogin(Inputs.AdminLogin in, String ip) {
+        String key = LoginLimiter.adminKey(ip);
+        limiter.check(key);
         String given = in == null || in.password() == null ? "" : in.password();
         if (!MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8),
                 Objects.requireNonNullElse(props.adminPassword(), "").getBytes(StandardCharsets.UTF_8))) {
-            limiter.fail("#admin");
+            limiter.fail(key);
             throw ApiException.unauthorized("비밀번호가 맞지 않아요.");
         }
-        limiter.clear("#admin");
+        limiter.clear(key);
         return atomically(() -> {
             String token = Tokens.random(24);
             adminSessionRepo.save(new AdminSession(token, now()));
@@ -524,10 +533,16 @@ public class GameService {
         });
     }
 
-    /** 가중치(추첨권 수) 비복원 추출로 다음 순서의 당첨자를 뽑는다 */
-    public Views.DrawResult draw() {
+    /**
+     * 가중치(추첨권 수) 비복원 추출로 다음 순서의 당첨자를 뽑는다.
+     * 응답이 끊겨 다시 누르거나 두 기기에서 동시에 눌러도 한 번만 뽑히도록, 화면이 본 추첨 횟수가 다르면 거절한다.
+     */
+    public Views.DrawResult draw(Inputs.DrawRequest in) {
         return atomically(() -> {
             Snapshot s = load();
+            if (in != null && in.drawn() != null && in.drawn() != s.draws().size()) {
+                throw ApiException.conflict("추첨 결과가 화면과 달라 새로 불러왔어요. 결과를 확인한 뒤 다시 눌러 주세요.");
+            }
             LotteryStatus ls = StateViews.lottery(s);
             if (ls.done()) throw ApiException.conflict("모든 추첨이 끝났어요.");
             int total = ls.remainingTotal();

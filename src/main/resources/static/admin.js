@@ -107,8 +107,7 @@ function renderLogin(message = '') {
     try {
       const { token } = await api('POST', '/api/admin/login', { password: form.password.value });
       localStorage.setItem(TOKEN_KEY, token);
-      root.innerHTML = '';
-      await refresh(true);
+      await refresh(true); // 화면은 성공했을 때 바뀐다 (먼저 비우면 통신이 끊겼을 때 빈 화면에 갇힌다)
       startPolling();
     } catch (err) {
       form.querySelector('.form-error').textContent = err.message;
@@ -667,6 +666,8 @@ function viewDraw() {
 
 async function doDraw() {
   if (animating) return;
+  // 누른 시점에 화면에 보이던 추첨 횟수. 서버와 다르면(이미 뽑혔으면) 서버가 거절한다
+  const drawn = S.lottery.draws.length;
   if (!S.lottery.started) {
     const ok = await confirmDialog('첫 추첨을 시작하면 빙고가 마감되고, 지금의 빙고 개수로 추첨권이 확정돼요.\n시작할까요?', { okText: '추첨 시작' });
     if (!ok) return;
@@ -675,11 +676,14 @@ async function doDraw() {
   root.querySelector('[data-action="draw"]')?.setAttribute('disabled', '');
   let res;
   try {
-    res = await api('POST', '/api/admin/lottery/draw');
+    res = await api('POST', '/api/admin/lottery/draw', { drawn });
   } catch (err) {
     animating = false;
-    renderView();
-    toast(err.message, 'error');
+    // 추첨은 됐는데 응답만 끊겼을 수 있으니 실제 결과를 다시 불러온다
+    const synced = await refresh(true).then(() => true, () => false);
+    if (!synced) renderView();
+    if (synced && !err.status && S.lottery.draws.length > drawn) toast('통신이 잠시 끊겼지만 추첨은 완료됐어요. 결과를 확인해 주세요.');
+    else toast(err.message, 'error');
     return;
   }
   const roller = document.getElementById('roller');

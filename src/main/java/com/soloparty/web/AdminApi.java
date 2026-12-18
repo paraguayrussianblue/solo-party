@@ -3,6 +3,7 @@ package com.soloparty.web;
 import com.soloparty.game.GameService;
 import com.soloparty.game.Inputs;
 import com.soloparty.game.Views;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,8 +28,8 @@ public class AdminApi {
     }
 
     @PostMapping("/login")
-    public Views.Token login(@RequestBody Inputs.AdminLogin body) {
-        return game.adminLogin(body);
+    public Views.Token login(@RequestBody Inputs.AdminLogin body, HttpServletRequest request) {
+        return game.adminLogin(body, request.getRemoteAddr());
     }
 
     @PostMapping("/logout")
@@ -92,9 +93,10 @@ public class AdminApi {
     }
 
     @PostMapping("/lottery/draw")
-    public Views.DrawResult draw(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+    public Views.DrawResult draw(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+                                 @RequestBody(required = false) Inputs.DrawRequest body) {
         game.requireAdmin(auth);
-        return game.draw();
+        return game.draw(body);
     }
 
     @PostMapping("/lottery/reset")

@@ -50,6 +50,10 @@ public final class Inputs {
                                 Boolean surveyOpen) {
     }
 
+    /** drawn: 관리자 화면이 알고 있는 지금까지의 추첨 횟수. 서버와 다르면 뽑지 않는다 (없으면 확인하지 않음) */
+    public record DrawRequest(Integer drawn) {
+    }
+
     /** 3라운드 이후 참여 조사 응답 */
     public record SurveyAnswer(Boolean join) {
     }

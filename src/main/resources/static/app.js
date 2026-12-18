@@ -152,7 +152,7 @@ async function renderLogin(message = '') {
     try {
       const { token } = await api('POST', '/api/login', { name, phone4 });
       localStorage.setItem(TOKEN_KEY, token);
-      root.innerHTML = '';
+      // 화면은 refresh() 가 성공했을 때 바꾼다. 먼저 비우면 통신이 끊겼을 때 빈 화면에 갇힌다
       await refresh(true);
       startPolling();
       await handlePendingVerify();
@@ -732,19 +732,25 @@ function openNotice(html, retry) {
 }
 
 /** 인증받기: QR을 띄우고 상대가 스캔할 때까지 기다린다. */
+let requestingQr = false;
 async function requestVerify(missionId) {
   const mission = state?.missions.find((m) => m.id === missionId);
-  if (!mission) return;
+  // QR은 한 사람당 하나만 유효하다. 응답이 오기 전에 또 누르면 먼저 만든 QR이 무효가 되므로 무시한다
+  if (!mission || requestingQr) return;
+  requestingQr = true;
   let data;
   try {
     data = await api('POST', '/api/verify/request', { missionId });
   } catch (err) {
     toast(err.message, 'error');
     return;
+  } finally {
+    requestingQr = false;
   }
 
   const deadline = Date.now() + data.ttlMs;
   let finished = false;
+  let polling = false;
   let pollT = null;
   let tickT = null;
   const stopTimers = () => {
@@ -773,23 +779,35 @@ async function requestVerify(missionId) {
 
   const timerEl = m.el.querySelector('[data-timer]');
   const tick = () => {
-    const left = Math.max(0, deadline - Date.now());
+    const left = deadline - Date.now();
+    if (left <= 0) {
+      // 마지막 순간에 스캔됐을 수 있으니, 만료인지 인증 완료인지는 서버에 물어보고 정한다
+      clearInterval(tickT);
+      timerEl.textContent = '시간이 다 됐어요. 확인하는 중…';
+      poll();
+      return;
+    }
     const sec = Math.ceil(left / 1000);
-    if (timerEl.isConnected) timerEl.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} 남음`;
-    if (left <= 0) expired();
+    timerEl.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} 남음`;
   };
 
   const poll = async () => {
+    clearTimeout(pollT);
+    if (polling || m.closed || finished) return undefined;
+    polling = true;
     try {
       const r = await api('GET', `/api/verify/status/${encodeURIComponent(data.token)}`);
-      if (m.closed || finished) return;
+      if (m.closed || finished) return undefined;
       if (r.status === 'done') return done(r);
       if (r.status === 'failed') return failed(r);
       if (r.status === 'expired' || r.status === 'invalid') return expired();
-    } catch {
-      /* 일시적인 네트워크 오류는 다음 폴링에서 재시도 */
+    } catch (err) {
+      // 로그인이 풀렸으면 로그인 화면이 보이게 닫는다. 일시적인 네트워크 오류는 다음 폴링에서 재시도
+      if (err.status === 401) m.close();
+    } finally {
+      polling = false;
     }
-    if (!m.closed && !finished) pollT = setTimeout(poll, 1500);
+    if (!m.closed && !finished) pollT = setTimeout(poll, Date.now() < deadline ? 1500 : 500);
     return undefined;
   };
 
