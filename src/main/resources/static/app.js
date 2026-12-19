@@ -135,6 +135,7 @@ async function renderLogin(message = '') {
         <p class="form-error">${esc(message)}</p>
         <button class="btn primary block lg" type="submit">입장하기</button>
       </form>
+      <p class="credit">© 2026 임기현 · <a href="https://github.com/paraguayrussianblue" target="_blank" rel="noopener">GitHub</a></p>
     </div>`;
 
   const form = root.querySelector('form');
@@ -188,6 +189,7 @@ function renderWaiting() {
           <p class="card-text">파티가 시작되면 이 화면이 자동으로 바뀌어요.<br>화면을 켜 둔 채로 잠시만 기다려 주세요.</p>
         </section>
         <button class="btn secondary block" data-action="logout">내 이름이 아니에요 · 다시 로그인</button>
+        <p class="credit">© 2026 임기현 · <a href="https://github.com/paraguayrussianblue" target="_blank" rel="noopener">GitHub</a></p>
       </div>`;
   }
   root.querySelector('[data-title]').textContent = state.party.title;
